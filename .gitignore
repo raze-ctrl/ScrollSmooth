@@ -1,0 +1,17 @@
+# Build output
+bin/
+obj/
+publish/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Installers / binaries dropped in the folder
+*.exe

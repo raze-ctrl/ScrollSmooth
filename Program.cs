@@ -1,0 +1,626 @@
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows.Forms;
+using System.Windows.Forms.Integration;
+using Microsoft.Win32;
+
+namespace SmoothScroll;
+
+// ---------- Settings (%AppData%\SmoothScroll\settings.json) ----------
+public class Settings
+{
+    public bool Enabled { get; set; } = true;
+    public double Distance { get; set; } = 1.5;        // multiplier on each wheel notch
+    public double GlideMs { get; set; } = 250;         // roughly how long a glide lasts (higher = buttery)
+    public double MaxAcceleration { get; set; } = 3;   // 1 = no acceleration
+    public int AccelWindowMs { get; set; } = 120;      // ticks closer together than this speed up
+    public string Curve { get; set; } = "Spring";      // glide curve: "Spring", "EaseOut" or "Linear"
+    public uint HotkeyModifiers { get; set; } = Hotkeys.DefaultModifiers; // MOD_ALT=1, MOD_CONTROL=2, MOD_SHIFT=4, MOD_WIN=8
+    public uint HotkeyKey { get; set; } = Hotkeys.DefaultKey;             // virtual-key code (0x53 = S)
+    public List<string> ExcludedApps { get; set; } = new(); // e.g. ["valorant", "game.exe"]
+
+    static readonly string Dir = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SmoothScroll");
+    public static readonly string FilePath = Path.Combine(Dir, "settings.json");
+    static readonly JsonSerializerOptions Opt = new() { WriteIndented = true };
+
+    public static Settings Load()
+    {
+        if (File.Exists(FilePath))
+        {
+            try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new(); }
+            catch { return new(); } // bad JSON: use defaults but don't overwrite the user's file
+        }
+        var s = new Settings();
+        s.Save();
+        return s;
+    }
+
+    public void Save()
+    {
+        try { Directory.CreateDirectory(Dir); File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Opt)); }
+        catch { }
+    }
+}
+
+// ---------- Win32 ----------
+static class Native
+{
+    public delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MSLLHOOK { public POINT pt; public uint mouseData, flags, time; public IntPtr extra; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr extra; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct INPUT { public uint type; public MOUSEINPUT mi; }
+
+    [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr SetWindowsHookEx(int id, HookProc fn, IntPtr mod, uint tid);
+    [DllImport("user32.dll")] public static extern bool UnhookWindowsHookEx(IntPtr h);
+    [DllImport("user32.dll")] public static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] public static extern uint SendInput(uint n, INPUT[] inputs, int size);
+    [DllImport("user32.dll")] public static extern short GetKeyState(int vk);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint flags);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll", SetLastError = true)] public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+    [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+    [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr handle);
+    [DllImport("kernel32.dll")] public static extern IntPtr GetModuleHandle(string? name);
+    [DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint ms);
+    [DllImport("dwmapi.dll")] public static extern int DwmFlush(); // blocks until the next display refresh
+}
+
+// ---------- Hotkey naming ----------
+public static class Hotkeys
+{
+    public const uint DefaultModifiers = 0x0002 | 0x0001; // Ctrl + Alt
+    public const uint DefaultKey = 0x53;                  // S
+    public static bool Active;                            // whether the current shortcut is registered
+
+    public static bool IsDefault(uint mods, uint vk) => mods == DefaultModifiers && vk == DefaultKey;
+
+    public static IEnumerable<string> Parts(uint mods, uint vk)
+    {
+        if ((mods & 8) != 0) yield return "Win";
+        if ((mods & 2) != 0) yield return "Ctrl";
+        if ((mods & 1) != 0) yield return "Alt";
+        if ((mods & 4) != 0) yield return "Shift";
+        if (vk != 0) yield return KeyName(vk);
+    }
+
+    public static string Format(uint mods, uint vk) => string.Join(" + ", Parts(mods, vk));
+
+    public static string KeyName(uint vk) => vk switch
+    {
+        >= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A => ((char)vk).ToString(),
+        >= 0x60 and <= 0x69 => $"Num {vk - 0x60}",
+        >= 0x70 and <= 0x87 => $"F{vk - 0x6F}",
+        0x08 => "Backspace", 0x09 => "Tab", 0x0D => "Enter", 0x13 => "Pause", 0x1B => "Esc", 0x20 => "Space",
+        0x21 => "Page Up", 0x22 => "Page Down", 0x23 => "End", 0x24 => "Home",
+        0x25 => "Left", 0x26 => "Up", 0x27 => "Right", 0x28 => "Down",
+        0x2C => "Print Screen", 0x2D => "Insert", 0x2E => "Delete", 0x91 => "Scroll Lock",
+        0x6A => "Num *", 0x6B => "Num +", 0x6D => "Num -", 0x6E => "Num .", 0x6F => "Num /",
+        0xBA => ";", 0xBB => "=", 0xBC => ",", 0xBD => "-", 0xBE => ".", 0xBF => "/", 0xC0 => "`",
+        0xDB => "[", 0xDC => "\\", 0xDD => "]", 0xDE => "'",
+        _ => ((Keys)vk).ToString()
+    };
+}
+
+// ---------- Global hotkey listener ----------
+sealed class HotkeyWindow : NativeWindow, IDisposable
+{
+    const int WM_HOTKEY = 0x0312;
+    const int HOTKEY_ID = 1;
+    const uint MOD_NOREPEAT = 0x4000;
+    readonly Action onPressed;
+    bool registered;
+
+    public HotkeyWindow(Action onPressed)
+    {
+        this.onPressed = onPressed;
+        CreateHandle(new CreateParams());
+    }
+
+    // Replaces the current shortcut. Returns false if another app already owns that combination.
+    public bool Register(uint modifiers, uint vk)
+    {
+        Unregister();
+        registered = Native.RegisterHotKey(Handle, HOTKEY_ID, modifiers | MOD_NOREPEAT, vk);
+        Hotkeys.Active = registered;
+        return registered;
+    }
+
+    public void Unregister()
+    {
+        if (registered) Native.UnregisterHotKey(Handle, HOTKEY_ID);
+        registered = false;
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WM_HOTKEY && m.WParam == (IntPtr)HOTKEY_ID)
+            onPressed();
+        base.WndProc(ref m);
+    }
+
+    public void Dispose()
+    {
+        if (Handle != IntPtr.Zero)
+        {
+            Unregister();
+            DestroyHandle();
+        }
+    }
+}
+
+// ---------- Smoothing engine ----------
+// The hook swallows real wheel ticks and adds them to `remaining`.
+// A worker thread then drips that distance back out as small synthetic wheel
+// events along the chosen glide curve.
+static class Engine
+{
+    public static Settings S = new();
+
+    const double EaseOutRate = 1.5;   // "EaseOut": decay rate is this / glide time
+    const double LinearSpan = 1.6;    // "Linear": a glide lasts this * glide time
+
+    // Fraction (0..1) of one scroll's distance covered after tMs — used to draw the curve in Settings.
+    public static double CurveProgress(string curve, double glideMs, double tMs)
+    {
+        double T = Math.Max(0.02, glideMs / 1000.0), t = Math.Max(0, tMs / 1000.0);
+        switch (curve)
+        {
+            case "EaseOut": return 1 - Math.Exp(-EaseOutRate / T * t);
+            case "Linear": return Math.Min(1, t / (LinearSpan * T));
+            default:
+                double w = 2.0 / T; // critically damped spring
+                return 1 - (1 + w * t) * Math.Exp(-w * t);
+        }
+    }
+    static HashSet<string> excluded = new();
+    static readonly Dictionary<uint, string> nameCache = new();
+
+    static readonly object L = new();
+    static readonly ManualResetEventSlim wake = new(false);
+    static readonly Stopwatch clock = Stopwatch.StartNew();
+    static double remaining, carry, vel, linRate;
+    static int lastDir;
+    static double accel = 1;
+    static long lastWheelMs = -100000;
+
+    public static void Apply(Settings s)
+    {
+        S = s;
+        excluded = s.ExcludedApps
+            .Select(NormalizeApp)
+            .Where(a => a.Length > 0)
+            .ToHashSet();
+        lock (nameCache) nameCache.Clear();
+    }
+
+    public static string NormalizeApp(string app)
+    {
+        var clean = app.Trim().ToLowerInvariant();
+        return clean.EndsWith(".exe") ? clean[..^4] : clean;
+    }
+
+    public static bool IsAppExcluded(string app) => excluded.Contains(NormalizeApp(app));
+
+    public static void SetExcluded(string app, bool exclude)
+    {
+        var clean = NormalizeApp(app);
+        if (string.IsNullOrEmpty(clean)) return;
+
+        S.ExcludedApps.RemoveAll(a => NormalizeApp(a) == clean);
+        if (exclude) S.ExcludedApps.Add(clean);
+
+        Apply(S);
+        S.Save();
+    }
+
+    public static string? GetForegroundProcessName()
+    {
+        var hwnd = Native.GetForegroundWindow();
+        if (hwnd == IntPtr.Zero) return null;
+        Native.GetWindowThreadProcessId(hwnd, out uint pid);
+        if (pid == 0) return null;
+        try
+        {
+            var name = Process.GetProcessById((int)pid).ProcessName;
+            return string.Equals(name, "SmoothScroll", StringComparison.OrdinalIgnoreCase) ? null : name;
+        }
+        catch { return null; }
+    }
+
+    public static bool IsExcluded(Native.POINT pt)
+    {
+        if (excluded.Count == 0) return false;
+        var hwnd = Native.WindowFromPoint(pt);
+        if (hwnd == IntPtr.Zero) return false;
+        Native.GetWindowThreadProcessId(Native.GetAncestor(hwnd, 2), out uint pid);
+        string name;
+        lock (nameCache)
+        {
+            if (!nameCache.TryGetValue(pid, out name!))
+            {
+                try { name = Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant(); }
+                catch { name = ""; }
+                nameCache[pid] = name;
+            }
+        }
+        return excluded.Contains(name);
+    }
+
+    public static void Push(int delta)
+    {
+        lock (L)
+        {
+            long now = clock.ElapsedMilliseconds;
+            int dir = Math.Sign(delta);
+            if (dir != lastDir) { remaining = 0; carry = 0; vel = 0; accel = 1; } // reversing direction stops the glide
+            accel = now - lastWheelMs < S.AccelWindowMs ? Math.Min(S.MaxAcceleration, accel + 0.25) : 1;
+            lastWheelMs = now;
+            lastDir = dir;
+            remaining += delta * S.Distance * accel;
+            linRate = Math.Abs(remaining) / (LinearSpan * Math.Max(0.02, S.GlideMs / 1000.0));
+        }
+        wake.Set();
+    }
+
+    public static void Run()
+    {
+        Native.timeBeginPeriod(1);
+        var sw = Stopwatch.StartNew();
+        double prev = 0;
+        bool wasIdle = true;
+        while (true)
+        {
+            wake.Wait();
+            if (wasIdle) { prev = sw.Elapsed.TotalSeconds; wasIdle = false; }
+
+            Native.DwmFlush(); // one update per display refresh keeps motion even
+            double now = sw.Elapsed.TotalSeconds;
+            double dt = now - prev;
+            if (dt < 0.002) // DwmFlush returned early; don't spin
+            {
+                Thread.Sleep(1);
+                now = sw.Elapsed.TotalSeconds;
+                dt = now - prev;
+            }
+            prev = now;
+            dt = Math.Min(dt, 0.05);
+
+            int send;
+            lock (L)
+            {
+                double T = Math.Max(0.02, S.GlideMs / 1000.0);
+                double moved;
+                switch (S.Curve)
+                {
+                    case "EaseOut":
+                        // Exponential decay: full speed immediately, long soft tail.
+                        moved = remaining * (1 - Math.Exp(-EaseOutRate / T * dt));
+                        vel = 0;
+                        break;
+                    case "Linear":
+                        // Constant speed until the distance is used up.
+                        moved = Math.Sign(remaining) * Math.Min(Math.Abs(remaining), linRate * dt);
+                        vel = 0;
+                        break;
+                    default:
+                        // Critically damped spring: velocity stays continuous, so a new
+                        // wheel tick bends the motion smoothly instead of jerking it.
+                        double omega = 2.0 / T;
+                        double x = omega * dt;
+                        double e = 1.0 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+                        double change = -remaining;
+                        double temp = (vel + omega * change) * dt;
+                        vel = (vel - omega * temp) * e;
+                        double newChange = (change + temp) * e;
+                        moved = newChange - change;
+                        break;
+                }
+                carry += moved; // distance moved this frame
+                remaining -= moved;
+
+                if (Math.Abs(remaining) < 0.5 && Math.Abs(vel) < 5)
+                {
+                    carry += remaining; remaining = 0; vel = 0;
+                    send = (int)Math.Round(carry); carry = 0;
+                    wake.Reset(); wasIdle = true;
+                }
+                else
+                {
+                    send = (int)carry; carry -= send;
+                }
+            }
+            if (send != 0) SendWheel(send);
+        }
+    }
+
+    static void SendWheel(int units)
+    {
+        var input = new Native.INPUT
+        {
+            type = 0, // INPUT_MOUSE
+            mi = new Native.MOUSEINPUT { mouseData = unchecked((uint)units), dwFlags = 0x0800 } // MOUSEEVENTF_WHEEL
+        };
+        Native.SendInput(1, new[] { input }, Marshal.SizeOf<Native.INPUT>());
+    }
+}
+
+// ---------- Tray app ----------
+class TrayContext : ApplicationContext
+{
+    const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    const string RunName = "SmoothScroll";
+
+    readonly NotifyIcon icon;
+    readonly Native.HookProc proc; // keep a reference so the GC doesn't collect the delegate
+    readonly ToolStripMenuItem enabledItem;
+    readonly ToolStripMenuItem excludeActiveItem;
+    readonly HotkeyWindow hotkey;
+    readonly Icon activeIcon;
+    readonly Icon pausedIcon;
+    string? activeAppForMenu;
+    SettingsWindow? settingsWindow;
+    IntPtr hook;
+
+    public TrayContext(bool showSettings = false)
+    {
+        Engine.Apply(Settings.Load());
+        new Thread(Engine.Run) { IsBackground = true, Priority = ThreadPriority.AboveNormal }.Start();
+
+        proc = HookCallback;
+        hook = Native.SetWindowsHookEx(14 /* WH_MOUSE_LL */, proc,
+            Native.GetModuleHandle(Process.GetCurrentProcess().MainModule?.ModuleName), 0);
+
+        activeIcon = CreateTrayIcon(active: true);
+        pausedIcon = CreateTrayIcon(active: false);
+
+        var menu = new ContextMenuStrip();
+
+        var openSettings = new ToolStripMenuItem("Settings...", null, (_, _) => OpenSettings())
+        {
+            Font = new Font(SystemFonts.MenuFont ?? Control.DefaultFont, FontStyle.Bold)
+        };
+        menu.Items.Add(openSettings);
+        menu.Items.Add(new ToolStripSeparator());
+
+        enabledItem = new ToolStripMenuItem("Enabled") { Checked = Engine.S.Enabled, CheckOnClick = true };
+        enabledItem.CheckedChanged += (_, _) =>
+        {
+            Engine.S.Enabled = enabledItem.Checked;
+            Engine.S.Save();
+            UpdateTrayStatus();
+            if (settingsWindow is { IsVisible: true })
+                settingsWindow.SyncFromEngine();
+        };
+        menu.Items.Add(enabledItem);
+
+        excludeActiveItem = new ToolStripMenuItem("Exclude active app");
+        excludeActiveItem.Click += (_, _) =>
+        {
+            if (string.IsNullOrEmpty(activeAppForMenu)) return;
+            bool currentlyExcluded = Engine.IsAppExcluded(activeAppForMenu);
+            Engine.SetExcluded(activeAppForMenu, !currentlyExcluded);
+            if (settingsWindow is { IsVisible: true })
+                settingsWindow.SyncFromEngine();
+        };
+        menu.Items.Add(excludeActiveItem);
+
+        menu.Opening += (_, _) =>
+        {
+            activeAppForMenu = Engine.GetForegroundProcessName();
+            if (string.IsNullOrEmpty(activeAppForMenu))
+            {
+                excludeActiveItem.Text = "Exclude active app";
+                excludeActiveItem.Checked = false;
+                excludeActiveItem.Enabled = false;
+            }
+            else
+            {
+                excludeActiveItem.Text = $"Exclude \"{activeAppForMenu}\"";
+                excludeActiveItem.Checked = Engine.IsAppExcluded(activeAppForMenu);
+                excludeActiveItem.Enabled = true;
+            }
+        };
+
+        var feel = new ToolStripMenuItem("Feel");
+        feel.DropDownItems.Add(Preset("Snappy", 140, 1.2));
+        feel.DropDownItems.Add(Preset("Balanced", 250, 1.5));
+        feel.DropDownItems.Add(Preset("Buttery", 420, 1.8));
+        menu.Items.Add(feel);
+
+        var startup = new ToolStripMenuItem("Start with Windows") { Checked = IsStartupOn(), CheckOnClick = true };
+        startup.CheckedChanged += (_, _) => SetStartup(startup.Checked);
+        menu.Items.Add(startup);
+
+        menu.Items.Add("Edit settings.json", null, (_, _) =>
+        {
+            if (!File.Exists(Settings.FilePath)) Engine.S.Save();
+            Process.Start(new ProcessStartInfo(Settings.FilePath) { UseShellExecute = true });
+        });
+        menu.Items.Add("Reload settings", null, (_, _) =>
+        {
+            Engine.Apply(Settings.Load());
+            enabledItem.Checked = Engine.S.Enabled;
+            ApplyHotkey(Engine.S.HotkeyModifiers, Engine.S.HotkeyKey);
+            UpdateTrayStatus();
+            if (settingsWindow is { IsVisible: true })
+                settingsWindow.SyncFromEngine();
+        });
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Exit", null, (_, _) => ExitThread());
+
+        icon = new NotifyIcon { ContextMenuStrip = menu, Visible = true };
+        icon.DoubleClick += (_, _) => OpenSettings();
+        UpdateTrayStatus();
+
+        // Global hotkey (default Ctrl + Alt + S) toggles smooth scrolling anywhere, including inside games.
+        hotkey = new HotkeyWindow(() => enabledItem.Checked = !enabledItem.Checked);
+        hotkey.Register(Engine.S.HotkeyModifiers, Engine.S.HotkeyKey);
+        UpdateHotkeyLabel();
+
+        if (showSettings) OpenSettings();
+    }
+
+    // Registers a new toggle shortcut; on success it's saved and shown in the menu.
+    bool ApplyHotkey(uint mods, uint vk)
+    {
+        if (!hotkey.Register(mods, vk)) return false;
+        Engine.S.HotkeyModifiers = mods;
+        Engine.S.HotkeyKey = vk;
+        Engine.S.Save();
+        UpdateHotkeyLabel();
+        return true;
+    }
+
+    void UpdateHotkeyLabel() =>
+        enabledItem.Text = $"Enabled ({Hotkeys.Format(Engine.S.HotkeyModifiers, Engine.S.HotkeyKey)})";
+
+    void UpdateTrayStatus()
+    {
+        icon.Icon = Engine.S.Enabled ? activeIcon : pausedIcon;
+        icon.Text = Engine.S.Enabled ? "SmoothScroll (Active)" : "SmoothScroll (Paused)";
+    }
+
+    static Icon CreateTrayIcon(bool active)
+    {
+        using var bmp = new Bitmap(32, 32);
+        using var g = Graphics.FromImage(bmp);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+
+        var bg = active ? Color.FromArgb(0, 120, 212) : Color.FromArgb(90, 90, 100); // Windows blue #0078D4
+        using var bgBrush = new SolidBrush(bg);
+        using var path = new GraphicsPath();
+        const int r = 8;
+        path.AddArc(1, 1, r, r, 180, 90);
+        path.AddArc(31 - r, 1, r, r, 270, 90);
+        path.AddArc(31 - r, 31 - r, r, r, 0, 90);
+        path.AddArc(1, 31 - r, r, r, 90, 90);
+        path.CloseFigure();
+        g.FillPath(bgBrush, path);
+
+        using var pen = new Pen(Color.White, 2.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        if (active)
+        {
+            // Scroll wheel pill + subtle up/down chevrons
+            g.DrawLine(pen, 16, 8, 16, 24);
+            g.DrawLine(pen, 11.5f, 12, 16, 7.5f);
+            g.DrawLine(pen, 20.5f, 12, 16, 7.5f);
+            g.DrawLine(pen, 11.5f, 20, 16, 24.5f);
+            g.DrawLine(pen, 20.5f, 20, 16, 24.5f);
+        }
+        else
+        {
+            // Pause bars when disabled
+            g.DrawLine(pen, 12.5f, 10, 12.5f, 22);
+            g.DrawLine(pen, 19.5f, 10, 19.5f, 22);
+        }
+
+        IntPtr hIcon = bmp.GetHicon();
+        using var temp = Icon.FromHandle(hIcon);
+        var cloned = (Icon)temp.Clone();
+        Native.DestroyIcon(hIcon);
+        return cloned;
+    }
+
+    void OpenSettings()
+    {
+        if (settingsWindow == null)
+        {
+            settingsWindow = new SettingsWindow(() =>
+            {
+                enabledItem.Checked = Engine.S.Enabled;
+                UpdateTrayStatus();
+            }, ApplyHotkey, hotkey.Unregister);
+            ElementHost.EnableModelessKeyboardInterop(settingsWindow);
+        }
+
+        settingsWindow.SyncFromEngine();
+        settingsWindow.Show();
+        settingsWindow.Activate();
+    }
+
+    ToolStripMenuItem Preset(string name, double ms, double dist)
+    {
+        var item = new ToolStripMenuItem(name);
+        item.Click += (_, _) =>
+        {
+            Engine.S.GlideMs = ms;
+            Engine.S.Distance = dist;
+            Engine.S.Save();
+            if (settingsWindow is { IsVisible: true })
+                settingsWindow.SyncFromEngine();
+        };
+        return item;
+    }
+
+    IntPtr HookCallback(int code, IntPtr wParam, IntPtr lParam)
+    {
+        if (code >= 0 && wParam == (IntPtr)0x020A /* WM_MOUSEWHEEL */ && Engine.S.Enabled)
+        {
+            var h = Marshal.PtrToStructure<Native.MSLLHOOK>(lParam);
+            bool injected = (h.flags & 1) != 0; // our own SendInput events (and other software's) pass through
+            bool modifier = (Native.GetKeyState(0x11) & 0x8000) != 0   // Ctrl = zoom
+                         || (Native.GetKeyState(0x10) & 0x8000) != 0   // Shift = horizontal scroll
+                         || (Native.GetKeyState(0x12) & 0x8000) != 0;  // Alt
+            if (!injected && !modifier && !Engine.IsExcluded(h.pt))
+            {
+                Engine.Push((short)(h.mouseData >> 16));
+                return (IntPtr)1; // swallow the original tick
+            }
+        }
+        return Native.CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+    }
+
+    static bool IsStartupOn()
+    {
+        using var k = Registry.CurrentUser.OpenSubKey(RunKey);
+        return k?.GetValue(RunName) != null;
+    }
+
+    static void SetStartup(bool on)
+    {
+        using var k = Registry.CurrentUser.OpenSubKey(RunKey, true);
+        if (k == null) return;
+        if (on) k.SetValue(RunName, $"\"{Environment.ProcessPath}\"");
+        else k.DeleteValue(RunName, false);
+    }
+
+    protected override void ExitThreadCore()
+    {
+        hotkey.Dispose();
+        if (hook != IntPtr.Zero) Native.UnhookWindowsHookEx(hook);
+        icon.Visible = false;
+        icon.Dispose();
+        activeIcon.Dispose();
+        pausedIcon.Dispose();
+        base.ExitThreadCore();
+    }
+}
+
+static class Program
+{
+    [STAThread]
+    static void Main(string[] args)
+    {
+#if PREVIEW
+        const string instanceName = "SmoothScroll.SingleInstance.Preview"; // lets a dev build run beside the installed one
+#else
+        const string instanceName = "SmoothScroll.SingleInstance";
+#endif
+        using var mutex = new Mutex(true, instanceName, out bool first);
+        if (!first) return;
+        ApplicationConfiguration.Initialize();
+        Application.Run(new TrayContext(showSettings: args.Contains("--settings", StringComparer.OrdinalIgnoreCase)));
+    }
+}
