@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -152,7 +152,8 @@ public partial class SettingsWindow : Window
         double next = TestScroll.VerticalOffset - e.Delta * 0.8;
         TestScroll.ScrollToVerticalOffset(Math.Clamp(next, 0, TestScroll.ScrollableHeight));
         // Our own smoothed output arrives as many tiny events; only restart the dot on bigger jumps or when idle.
-        if (!dotRunning || dotClock.ElapsedMilliseconds > 150) StartCurveDot();
+        if (!dotRunning || dotClock.ElapsedMilliseconds > 150)
+            StartCurveDot();
     }
 
     void UpdateStatus()
@@ -190,7 +191,8 @@ public partial class SettingsWindow : Window
             ExcludedList.Items.Add(app);
         ExcludedEmpty.Visibility = ExcludedList.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        if (!capturing) ShowCurrentHotkey();
+        if (!capturing)
+            ShowCurrentHotkey();
 
         syncing = false;
     }
@@ -213,7 +215,8 @@ public partial class SettingsWindow : Window
 
     void EnabledToggle_Changed(object sender, RoutedEventArgs e)
     {
-        if (syncing || !IsInitialized) return;
+        if (syncing || !IsInitialized)
+            return;
         Engine.S.Enabled = EnabledToggle.IsChecked == true;
         Engine.S.Save();
         UpdateStatus();
@@ -222,7 +225,8 @@ public partial class SettingsWindow : Window
 
     void Preset_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not System.Windows.Controls.Button { Tag: string tag }) return;
+        if (sender is not System.Windows.Controls.Button { Tag: string tag })
+            return;
         var parts = tag.Split(',');
         Engine.S.GlideMs = double.Parse(parts[0], CultureInfo.InvariantCulture);
         Engine.S.Distance = double.Parse(parts[1], CultureInfo.InvariantCulture);
@@ -234,7 +238,8 @@ public partial class SettingsWindow : Window
 
     void Slider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (syncing || !IsInitialized) return;
+        if (syncing || !IsInitialized)
+            return;
         Engine.S.GlideMs = Math.Round(GlideSlider.Value);
         GlideValue.Text = $"{Engine.S.GlideMs:0} ms";
 
@@ -245,7 +250,8 @@ public partial class SettingsWindow : Window
         AccelValue.Text = $"{Engine.S.MaxAcceleration:0.0}x";
 
         UpdatePresetHighlights();
-        if (sender == GlideSlider) DrawCurve();
+        if (sender == GlideSlider)
+            DrawCurve();
         saveTimer.Stop();
         saveTimer.Start();
     }
@@ -254,8 +260,10 @@ public partial class SettingsWindow : Window
 
     void CurveCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (syncing || !IsInitialized) return;
-        if (CurveCombo.SelectedItem is not ComboBoxItem { Tag: string curve }) return;
+        if (syncing || !IsInitialized)
+            return;
+        if (CurveCombo.SelectedItem is not ComboBoxItem { Tag: string curve })
+            return;
         Engine.S.Curve = curve;
         Engine.S.Save();
         UpdateCurveDesc();
@@ -291,7 +299,8 @@ public partial class SettingsWindow : Window
 
     void DrawCurve()
     {
-        if (CurveCanvas == null || CurveCanvas.ActualWidth <= 0) return;
+        if (CurveCanvas == null || CurveCanvas.ActualWidth <= 0)
+            return;
         CurveCanvas.Children.Clear();
         var r = PlotRect();
 
@@ -301,8 +310,12 @@ public partial class SettingsWindow : Window
             double y = Math.Round(r.Top + r.Height * i / 4) + 0.5;
             CurveCanvas.Children.Add(new Line
             {
-                X1 = r.Left, X2 = r.Right, Y1 = y, Y2 = y,
-                Stroke = GridBrush, StrokeThickness = 1,
+                X1 = r.Left,
+                X2 = r.Right,
+                Y1 = y,
+                Y2 = y,
+                Stroke = GridBrush,
+                StrokeThickness = 1,
                 StrokeDashArray = i is 0 or 4 ? null : new DoubleCollection { 3, 3 }
             });
         }
@@ -349,13 +362,18 @@ public partial class SettingsWindow : Window
 
         curveDot = new Ellipse
         {
-            Width = 12, Height = 12,
+            Width = 12,
+            Height = 12,
             Fill = AccentBrush,
-            Stroke = TextBrush, StrokeThickness = 2,
+            Stroke = TextBrush,
+            StrokeThickness = 2,
             Visibility = dotRunning ? Visibility.Visible : Visibility.Hidden,
             Effect = new System.Windows.Media.Effects.DropShadowEffect
             {
-                Color = AccentColor, BlurRadius = 12, ShadowDepth = 0, Opacity = 0.9
+                Color = AccentColor,
+                BlurRadius = 12,
+                ShadowDepth = 0,
+                Opacity = 0.9
             }
         };
         CurveCanvas.Children.Add(curveDot);
@@ -371,7 +389,8 @@ public partial class SettingsWindow : Window
             dotRunning = true;
             CompositionTarget.Rendering += OnRenderDot;
         }
-        if (curveDot != null) curveDot.Visibility = Visibility.Visible;
+        if (curveDot != null)
+            curveDot.Visibility = Visibility.Visible;
     }
 
     void OnRenderDot(object? sender, EventArgs e)
@@ -380,7 +399,8 @@ public partial class SettingsWindow : Window
         {
             dotRunning = false;
             CompositionTarget.Rendering -= OnRenderDot;
-            if (curveDot != null) curveDot.Visibility = Visibility.Hidden;
+            if (curveDot != null)
+                curveDot.Visibility = Visibility.Hidden;
             return;
         }
         PlaceDot();
@@ -388,7 +408,8 @@ public partial class SettingsWindow : Window
 
     void PlaceDot()
     {
-        if (curveDot == null) return;
+        if (curveDot == null)
+            return;
         double t = Math.Min(dotClock.Elapsed.TotalMilliseconds, AxisMs);
         var p = CurvePoint(PlotRect(), t);
         Canvas.SetLeft(curveDot, p.X - curveDot.Width / 2);
@@ -415,7 +436,8 @@ public partial class SettingsWindow : Window
     {
         HotkeyKeys.Children.Clear();
         var parts = Hotkeys.Parts(mods, vk).ToList();
-        if (parts.Count == 0) parts.Add("…");
+        if (parts.Count == 0)
+            parts.Add("…");
         foreach (var part in parts)
         {
             HotkeyKeys.Children.Add(new Border
@@ -448,7 +470,8 @@ public partial class SettingsWindow : Window
 
     void EditHotkey_Click(object sender, RoutedEventArgs e)
     {
-        if (capturing) { CancelCapture(); return; }
+        if (capturing)
+        { CancelCapture(); return; }
         capturing = true;
         suspendHotkey(); // so pressing the current shortcut reaches this window instead of toggling
         RenderKeycaps(0, 0, pending: true);
@@ -485,17 +508,21 @@ public partial class SettingsWindow : Window
 
     protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
     {
-        if (!capturing) { base.OnPreviewKeyDown(e); return; }
+        if (!capturing)
+        { base.OnPreviewKeyDown(e); return; }
         e.Handled = true;
 
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         uint mods = CurrentMods();
 
-        if (key == Key.Escape && mods == 0) { CancelCapture(); return; }
-        if (IsModifierKey(key)) { RenderKeycaps(mods, 0, pending: true); return; }
+        if (key == Key.Escape && mods == 0)
+        { CancelCapture(); return; }
+        if (IsModifierKey(key))
+        { RenderKeycaps(mods, 0, pending: true); return; }
 
         uint vk = (uint)KeyInterop.VirtualKeyFromKey(key);
-        if (vk == 0) return;
+        if (vk == 0)
+            return;
 
         bool functionKey = vk is >= 0x70 and <= 0x87;
         if (!functionKey && (mods & (1 | 2 | 8)) == 0) // need Ctrl, Alt or Win (Shift alone would eat typing)
@@ -520,10 +547,12 @@ public partial class SettingsWindow : Window
 
     protected override void OnPreviewKeyUp(System.Windows.Input.KeyEventArgs e)
     {
-        if (!capturing) { base.OnPreviewKeyUp(e); return; }
+        if (!capturing)
+        { base.OnPreviewKeyUp(e); return; }
         e.Handled = true;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (IsModifierKey(key)) RenderKeycaps(CurrentMods(), 0, pending: true);
+        if (IsModifierKey(key))
+            RenderKeycaps(CurrentMods(), 0, pending: true);
     }
 
     // ---------- Excluded apps ----------
@@ -531,7 +560,8 @@ public partial class SettingsWindow : Window
     void AddExcludedFromInput()
     {
         string raw = ExcludedInput.Text.Trim();
-        if (string.IsNullOrEmpty(raw)) return;
+        if (string.IsNullOrEmpty(raw))
+            return;
         Engine.SetExcluded(raw, true);
         ExcludedInput.Clear();
         SyncFromEngine();
@@ -563,7 +593,8 @@ public partial class SettingsWindow : Window
     {
         // Hide instead of closing so the tray app keeps running in the background.
         e.Cancel = true;
-        if (capturing) CancelCapture();
+        if (capturing)
+            CancelCapture();
         Hide();
     }
 }

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -32,7 +32,8 @@ public class Settings
     {
         if (File.Exists(FilePath))
         {
-            try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new(); }
+            try
+            { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new(); }
             catch { return new(); } // bad JSON: use defaults but don't overwrite the user's file
         }
         var s = new Settings();
@@ -42,7 +43,8 @@ public class Settings
 
     public void Save()
     {
-        try { Directory.CreateDirectory(Dir); File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Opt)); }
+        try
+        { Directory.CreateDirectory(Dir); File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Opt)); }
         catch { }
     }
 }
@@ -88,11 +90,16 @@ public static class Hotkeys
 
     public static IEnumerable<string> Parts(uint mods, uint vk)
     {
-        if ((mods & 8) != 0) yield return "Win";
-        if ((mods & 2) != 0) yield return "Ctrl";
-        if ((mods & 1) != 0) yield return "Alt";
-        if ((mods & 4) != 0) yield return "Shift";
-        if (vk != 0) yield return KeyName(vk);
+        if ((mods & 8) != 0)
+            yield return "Win";
+        if ((mods & 2) != 0)
+            yield return "Ctrl";
+        if ((mods & 1) != 0)
+            yield return "Alt";
+        if ((mods & 4) != 0)
+            yield return "Shift";
+        if (vk != 0)
+            yield return KeyName(vk);
     }
 
     public static string Format(uint mods, uint vk) => string.Join(" + ", Parts(mods, vk));
@@ -102,13 +109,40 @@ public static class Hotkeys
         >= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A => ((char)vk).ToString(),
         >= 0x60 and <= 0x69 => $"Num {vk - 0x60}",
         >= 0x70 and <= 0x87 => $"F{vk - 0x6F}",
-        0x08 => "Backspace", 0x09 => "Tab", 0x0D => "Enter", 0x13 => "Pause", 0x1B => "Esc", 0x20 => "Space",
-        0x21 => "Page Up", 0x22 => "Page Down", 0x23 => "End", 0x24 => "Home",
-        0x25 => "Left", 0x26 => "Up", 0x27 => "Right", 0x28 => "Down",
-        0x2C => "Print Screen", 0x2D => "Insert", 0x2E => "Delete", 0x91 => "Scroll Lock",
-        0x6A => "Num *", 0x6B => "Num +", 0x6D => "Num -", 0x6E => "Num .", 0x6F => "Num /",
-        0xBA => ";", 0xBB => "=", 0xBC => ",", 0xBD => "-", 0xBE => ".", 0xBF => "/", 0xC0 => "`",
-        0xDB => "[", 0xDC => "\\", 0xDD => "]", 0xDE => "'",
+        0x08 => "Backspace",
+        0x09 => "Tab",
+        0x0D => "Enter",
+        0x13 => "Pause",
+        0x1B => "Esc",
+        0x20 => "Space",
+        0x21 => "Page Up",
+        0x22 => "Page Down",
+        0x23 => "End",
+        0x24 => "Home",
+        0x25 => "Left",
+        0x26 => "Up",
+        0x27 => "Right",
+        0x28 => "Down",
+        0x2C => "Print Screen",
+        0x2D => "Insert",
+        0x2E => "Delete",
+        0x91 => "Scroll Lock",
+        0x6A => "Num *",
+        0x6B => "Num +",
+        0x6D => "Num -",
+        0x6E => "Num .",
+        0x6F => "Num /",
+        0xBA => ";",
+        0xBB => "=",
+        0xBC => ",",
+        0xBD => "-",
+        0xBE => ".",
+        0xBF => "/",
+        0xC0 => "`",
+        0xDB => "[",
+        0xDC => "\\",
+        0xDD => "]",
+        0xDE => "'",
         _ => ((Keys)vk).ToString()
     };
 }
@@ -139,7 +173,8 @@ sealed class HotkeyWindow : NativeWindow, IDisposable
 
     public void Unregister()
     {
-        if (registered) Native.UnregisterHotKey(Handle, HOTKEY_ID);
+        if (registered)
+            Native.UnregisterHotKey(Handle, HOTKEY_ID);
         registered = false;
     }
 
@@ -177,8 +212,10 @@ static class Engine
         double T = Math.Max(0.02, glideMs / 1000.0), t = Math.Max(0, tMs / 1000.0);
         switch (curve)
         {
-            case "EaseOut": return 1 - Math.Exp(-EaseOutRate / T * t);
-            case "Linear": return Math.Min(1, t / (LinearSpan * T));
+            case "EaseOut":
+                return 1 - Math.Exp(-EaseOutRate / T * t);
+            case "Linear":
+                return Math.Min(1, t / (LinearSpan * T));
             default:
                 double w = 2.0 / T; // critically damped spring
                 return 1 - (1 + w * t) * Math.Exp(-w * t);
@@ -202,7 +239,8 @@ static class Engine
             .Select(NormalizeApp)
             .Where(a => a.Length > 0)
             .ToHashSet();
-        lock (nameCache) nameCache.Clear();
+        lock (nameCache)
+            nameCache.Clear();
     }
 
     public static string NormalizeApp(string app)
@@ -216,10 +254,12 @@ static class Engine
     public static void SetExcluded(string app, bool exclude)
     {
         var clean = NormalizeApp(app);
-        if (string.IsNullOrEmpty(clean)) return;
+        if (string.IsNullOrEmpty(clean))
+            return;
 
         S.ExcludedApps.RemoveAll(a => NormalizeApp(a) == clean);
-        if (exclude) S.ExcludedApps.Add(clean);
+        if (exclude)
+            S.ExcludedApps.Add(clean);
 
         Apply(S);
         S.Save();
@@ -228,9 +268,11 @@ static class Engine
     public static string? GetForegroundProcessName()
     {
         var hwnd = Native.GetForegroundWindow();
-        if (hwnd == IntPtr.Zero) return null;
+        if (hwnd == IntPtr.Zero)
+            return null;
         Native.GetWindowThreadProcessId(hwnd, out uint pid);
-        if (pid == 0) return null;
+        if (pid == 0)
+            return null;
         try
         {
             var name = Process.GetProcessById((int)pid).ProcessName;
@@ -241,16 +283,19 @@ static class Engine
 
     public static bool IsExcluded(Native.POINT pt)
     {
-        if (excluded.Count == 0) return false;
+        if (excluded.Count == 0)
+            return false;
         var hwnd = Native.WindowFromPoint(pt);
-        if (hwnd == IntPtr.Zero) return false;
+        if (hwnd == IntPtr.Zero)
+            return false;
         Native.GetWindowThreadProcessId(Native.GetAncestor(hwnd, 2), out uint pid);
         string name;
         lock (nameCache)
         {
             if (!nameCache.TryGetValue(pid, out name!))
             {
-                try { name = Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant(); }
+                try
+                { name = Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant(); }
                 catch { name = ""; }
                 nameCache[pid] = name;
             }
@@ -264,7 +309,8 @@ static class Engine
         {
             long now = clock.ElapsedMilliseconds;
             int dir = Math.Sign(delta);
-            if (dir != lastDir) { remaining = 0; carry = 0; vel = 0; accel = 1; } // reversing direction stops the glide
+            if (dir != lastDir)
+            { remaining = 0; carry = 0; vel = 0; accel = 1; } // reversing direction stops the glide
             accel = now - lastWheelMs < S.AccelWindowMs ? Math.Min(S.MaxAcceleration, accel + 0.25) : 1;
             lastWheelMs = now;
             lastDir = dir;
@@ -283,7 +329,8 @@ static class Engine
         while (true)
         {
             wake.Wait();
-            if (wasIdle) { prev = sw.Elapsed.TotalSeconds; wasIdle = false; }
+            if (wasIdle)
+            { prev = sw.Elapsed.TotalSeconds; wasIdle = false; }
 
             Native.DwmFlush(); // one update per display refresh keeps motion even
             double now = sw.Elapsed.TotalSeconds;
@@ -332,16 +379,22 @@ static class Engine
 
                 if (Math.Abs(remaining) < 0.5 && Math.Abs(vel) < 5)
                 {
-                    carry += remaining; remaining = 0; vel = 0;
-                    send = (int)Math.Round(carry); carry = 0;
-                    wake.Reset(); wasIdle = true;
+                    carry += remaining;
+                    remaining = 0;
+                    vel = 0;
+                    send = (int)Math.Round(carry);
+                    carry = 0;
+                    wake.Reset();
+                    wasIdle = true;
                 }
                 else
                 {
-                    send = (int)carry; carry -= send;
+                    send = (int)carry;
+                    carry -= send;
                 }
             }
-            if (send != 0) SendWheel(send);
+            if (send != 0)
+                SendWheel(send);
         }
     }
 
@@ -408,7 +461,8 @@ class TrayContext : ApplicationContext
         excludeActiveItem = new ToolStripMenuItem("Exclude active app");
         excludeActiveItem.Click += (_, _) =>
         {
-            if (string.IsNullOrEmpty(activeAppForMenu)) return;
+            if (string.IsNullOrEmpty(activeAppForMenu))
+                return;
             bool currentlyExcluded = Engine.IsAppExcluded(activeAppForMenu);
             Engine.SetExcluded(activeAppForMenu, !currentlyExcluded);
             if (settingsWindow is { IsVisible: true })
@@ -445,7 +499,8 @@ class TrayContext : ApplicationContext
 
         menu.Items.Add("Edit settings.json", null, (_, _) =>
         {
-            if (!File.Exists(Settings.FilePath)) Engine.S.Save();
+            if (!File.Exists(Settings.FilePath))
+                Engine.S.Save();
             Process.Start(new ProcessStartInfo(Settings.FilePath) { UseShellExecute = true });
         });
         menu.Items.Add("Reload settings", null, (_, _) =>
@@ -469,13 +524,15 @@ class TrayContext : ApplicationContext
         hotkey.Register(Engine.S.HotkeyModifiers, Engine.S.HotkeyKey);
         UpdateHotkeyLabel();
 
-        if (showSettings) OpenSettings();
+        if (showSettings)
+            OpenSettings();
     }
 
     // Registers a new toggle shortcut; on success it's saved and shown in the menu.
     bool ApplyHotkey(uint mods, uint vk)
     {
-        if (!hotkey.Register(mods, vk)) return false;
+        if (!hotkey.Register(mods, vk))
+            return false;
         Engine.S.HotkeyModifiers = mods;
         Engine.S.HotkeyKey = vk;
         Engine.S.Save();
@@ -591,15 +648,19 @@ class TrayContext : ApplicationContext
     static void SetStartup(bool on)
     {
         using var k = Registry.CurrentUser.OpenSubKey(RunKey, true);
-        if (k == null) return;
-        if (on) k.SetValue(RunName, $"\"{Environment.ProcessPath}\"");
-        else k.DeleteValue(RunName, false);
+        if (k == null)
+            return;
+        if (on)
+            k.SetValue(RunName, $"\"{Environment.ProcessPath}\"");
+        else
+            k.DeleteValue(RunName, false);
     }
 
     protected override void ExitThreadCore()
     {
         hotkey.Dispose();
-        if (hook != IntPtr.Zero) Native.UnhookWindowsHookEx(hook);
+        if (hook != IntPtr.Zero)
+            Native.UnhookWindowsHookEx(hook);
         icon.Visible = false;
         icon.Dispose();
         activeIcon.Dispose();
@@ -619,7 +680,8 @@ static class Program
         const string instanceName = "SmoothScroll.SingleInstance";
 #endif
         using var mutex = new Mutex(true, instanceName, out bool first);
-        if (!first) return;
+        if (!first)
+            return;
         ApplicationConfiguration.Initialize();
         Application.Run(new TrayContext(showSettings: args.Contains("--settings", StringComparer.OrdinalIgnoreCase)));
     }
