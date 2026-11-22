@@ -1,10 +1,10 @@
-﻿// Draws the SmoothScroll icon. Used at runtime for the tray icon, and by tools/make-icon.ps1
+﻿// Draws the ScrollSmooth icon. Used at runtime for the tray icon, and by tools/make-icon.ps1
 // to build app.ico, so this file sticks to C# 5 syntax (Windows PowerShell compiles it too).
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 
-namespace SmoothScroll
+namespace ScrollSmooth
 {
     public static class IconArt
     {

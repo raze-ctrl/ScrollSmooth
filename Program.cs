@@ -8,9 +8,9 @@ using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
-namespace SmoothScroll;
+namespace ScrollSmooth;
 
-// ---------- Settings (%AppData%\SmoothScroll\settings.json) ----------
+// ---------- Settings (%AppData%\ScrollSmooth\settings.json) ----------
 public class Settings
 {
     public bool Enabled { get; set; } = true;
@@ -26,9 +26,9 @@ public class Settings
     public List<string> ExcludedApps { get; set; } = new(); // e.g. ["valorant", "game.exe"]
 
 #if PREVIEW
-    const string FolderName = "SmoothScroll.Preview"; // dev builds never touch the real settings
+    const string FolderName = "ScrollSmooth.Preview"; // dev builds never touch the real settings
 #else
-    const string FolderName = "SmoothScroll";
+    const string FolderName = "ScrollSmooth";
 #endif
     static readonly string Dir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), FolderName);
@@ -37,6 +37,7 @@ public class Settings
 
     public static Settings Load()
     {
+        MigrateFromOldName();
         if (File.Exists(FilePath))
         {
             try
@@ -46,6 +47,23 @@ public class Settings
         var s = new Settings();
         s.Save();
         return s;
+    }
+
+    // The app used to be called SmoothScroll: carry its settings over on first run under the new name.
+    static void MigrateFromOldName()
+    {
+#if !PREVIEW
+        string oldFile = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SmoothScroll", "settings.json");
+        if (File.Exists(FilePath) || !File.Exists(oldFile))
+            return;
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            File.Copy(oldFile, FilePath);
+        }
+        catch { }
+#endif
     }
 
     public void Save()
@@ -283,7 +301,7 @@ static class Engine
         try
         {
             var name = Process.GetProcessById((int)pid).ProcessName;
-            return string.Equals(name, "SmoothScroll", StringComparison.OrdinalIgnoreCase) ? null : name;
+            return string.Equals(name, "ScrollSmooth", StringComparison.OrdinalIgnoreCase) ? null : name;
         }
         catch { return null; }
     }
@@ -420,7 +438,7 @@ static class Engine
 class TrayContext : ApplicationContext
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    const string RunName = "SmoothScroll";
+    const string RunName = "ScrollSmooth";
 
     readonly NotifyIcon icon;
     readonly Native.HookProc proc; // keep a reference so the GC doesn't collect the delegate
@@ -519,6 +537,7 @@ class TrayContext : ApplicationContext
         feel.DropDownItems.Add(Preset("Buttery", 420, 1.8));
         menu.Items.Add(feel);
 
+        MigrateStartupEntry();
         var startup = new ToolStripMenuItem("Start with Windows") { Checked = IsStartupOn(), CheckOnClick = true };
         startup.CheckedChanged += (_, _) => SetStartup(startup.Checked);
         menu.Items.Add(startup);
@@ -577,7 +596,7 @@ class TrayContext : ApplicationContext
     void UpdateTrayStatus()
     {
         icon.Icon = Engine.S.Enabled ? activeIcon : pausedIcon;
-        icon.Text = Engine.S.Enabled ? "SmoothScroll (Active)" : "SmoothScroll (Paused)";
+        icon.Text = Engine.S.Enabled ? "ScrollSmooth (Active)" : "ScrollSmooth (Paused)";
     }
 
     // Same artwork as app.ico, drawn at the exact tray size for the current DPI so it stays crisp.
@@ -640,6 +659,18 @@ class TrayContext : ApplicationContext
         return Native.CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
     }
 
+    // Replaces a "Start with Windows" entry left by the old SmoothScroll name with one for this exe.
+    static void MigrateStartupEntry()
+    {
+#if !PREVIEW
+        using var k = Registry.CurrentUser.OpenSubKey(RunKey, true);
+        if (k?.GetValue("SmoothScroll") == null)
+            return;
+        k.DeleteValue("SmoothScroll", false);
+        SetStartup(true);
+#endif
+    }
+
     static bool IsStartupOn()
     {
         using var k = Registry.CurrentUser.OpenSubKey(RunKey);
@@ -676,9 +707,9 @@ static class Program
     static void Main(string[] args)
     {
 #if PREVIEW
-        const string instanceName = "SmoothScroll.SingleInstance.Preview"; // lets a dev build run beside the installed one
+        const string instanceName = "ScrollSmooth.SingleInstance.Preview"; // lets a dev build run beside the installed one
 #else
-        const string instanceName = "SmoothScroll.SingleInstance";
+        const string instanceName = "ScrollSmooth.SingleInstance";
 #endif
         using var mutex = new Mutex(true, instanceName, out bool first);
         if (!first)

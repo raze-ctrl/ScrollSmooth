@@ -6,8 +6,8 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>SmoothScroll</AssemblyName>
-    <RootNamespace>SmoothScroll</RootNamespace>
+    <AssemblyName>ScrollSmooth</AssemblyName>
+    <RootNamespace>ScrollSmooth</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
   </PropertyGroup>
 </Project>

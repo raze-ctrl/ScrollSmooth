@@ -13,7 +13,7 @@ using System.Windows.Shell;
 using System.Windows.Threading;
 using WpfColor = System.Windows.Media.Color;
 
-namespace SmoothScroll;
+namespace ScrollSmooth;
 
 public partial class SettingsWindow : Window
 {

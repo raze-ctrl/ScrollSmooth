@@ -27,7 +27,7 @@ function Get-DibFrame([Drawing.Bitmap]$bmp) {
 
 $sizes = 16, 20, 24, 32, 40, 48, 64, 128, 256
 $frames = foreach ($s in $sizes) {
-    $bmp = [SmoothScroll.IconArt]::Render($s, $true)
+    $bmp = [ScrollSmooth.IconArt]::Render($s, $true)
     if ($s -ge 256) {
         $ms = New-Object IO.MemoryStream
         $bmp.Save($ms, [Drawing.Imaging.ImageFormat]::Png)
@@ -57,6 +57,6 @@ $path = Join-Path $root 'app.ico'
 [IO.File]::WriteAllBytes($path, $out.ToArray())
 
 # A preview PNG next to the icon, handy for checking the artwork.
-$preview = [SmoothScroll.IconArt]::Render(256, $true)
+$preview = [ScrollSmooth.IconArt]::Render(256, $true)
 $preview.Save((Join-Path $PSScriptRoot 'icon-preview.png'), [Drawing.Imaging.ImageFormat]::Png)
 "Wrote $path ($($out.Length) bytes, sizes: $($sizes -join ', '))"

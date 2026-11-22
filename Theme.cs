@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace SmoothScroll;
+namespace ScrollSmooth;
 
 // ---------- Light/dark theme + accent color ----------
 // Follows Windows (Settings > Personalization > Colors) unless the user overrides it.
