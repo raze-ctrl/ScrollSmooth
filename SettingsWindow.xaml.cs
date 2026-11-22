@@ -11,6 +11,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Shell;
 using System.Windows.Threading;
+using WpfColor = System.Windows.Media.Color;
 
 namespace SmoothScroll;
 
@@ -23,33 +24,17 @@ public partial class SettingsWindow : Window
     readonly Func<uint, uint, bool> applyHotkey;
     readonly Action suspendHotkey;
     readonly DispatcherTimer saveTimer;
+    IntPtr hwnd;
+    bool hasMica;
     bool syncing;
     bool capturing;
-
-    static System.Windows.Media.Color Rgb(byte r, byte g, byte b) => System.Windows.Media.Color.FromRgb(r, g, b);
-    static System.Windows.Media.Color Argb(byte a, byte r, byte g, byte b) => System.Windows.Media.Color.FromArgb(a, r, g, b);
-
-    // Windows 11 dark-theme accent (default blue) and control fills.
-    static readonly System.Windows.Media.Color AccentColor = Rgb(0x4C, 0xC2, 0xFF);
-    static readonly SolidColorBrush AccentBrush = Freeze(new SolidColorBrush(AccentColor));
-    static readonly SolidColorBrush OnAccentBrush = Freeze(new SolidColorBrush(Colors.Black));
-    static readonly SolidColorBrush ControlFillBrush = Freeze(new SolidColorBrush(Argb(0x0F, 255, 255, 255)));
-    static readonly SolidColorBrush ControlStrokeBrush = Freeze(new SolidColorBrush(Argb(0x17, 255, 255, 255)));
-    static readonly SolidColorBrush AccentStrokeBrush = Freeze(new SolidColorBrush(Argb(0x14, 255, 255, 255)));
-    static readonly SolidColorBrush TextBrush = Freeze(new SolidColorBrush(Colors.White));
-    static readonly SolidColorBrush SecondaryBrush = Freeze(new SolidColorBrush(Argb(0xC5, 255, 255, 255)));
-    static readonly SolidColorBrush TertiaryBrush = Freeze(new SolidColorBrush(Argb(0x87, 255, 255, 255)));
-    static readonly SolidColorBrush GridBrush = Freeze(new SolidColorBrush(Argb(0x14, 255, 255, 255)));
-    static readonly SolidColorBrush PausedBrush = Freeze(new SolidColorBrush(Argb(0x87, 255, 255, 255)));
-    static readonly SolidColorBrush ErrorBrush = Freeze(new SolidColorBrush(Rgb(0xFF, 0x99, 0xA4)));
-
-    static T Freeze<T>(T f) where T : Freezable { f.Freeze(); return f; }
 
     // Glide curve graph
     const double AxisMs = 1500;
     Ellipse? curveDot;
     readonly Stopwatch dotClock = new();
     bool dotRunning;
+    double dotEndMs;
 
     public SettingsWindow(Action onSettingsChanged, Func<uint, uint, bool> applyHotkey, Action suspendHotkey)
     {
@@ -60,13 +45,29 @@ public partial class SettingsWindow : Window
         // Prevent XAML slider Minimum/Maximum initialization from firing ValueChanged before all controls exist.
         syncing = true;
         InitializeComponent();
+        MaxHeight = SystemParameters.WorkArea.Height; // content scrolls if the screen is too short
 
         saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        saveTimer.Tick += (_, _) => { saveTimer.Stop(); Engine.S.Save(); };
+        saveTimer.Tick += (_, _) =>
+        {
+            saveTimer.Stop();
+            Engine.S.Save();
+        };
+
+        ApplyTheme();
+        Theme.Changed += ApplyTheme;
 
         BuildTestRows();
-        IsVisibleChanged += (_, e) => { if (e.NewValue is true) PlayIntro(); };
-        Deactivated += (_, _) => { if (capturing) CancelCapture(); };
+        IsVisibleChanged += (_, e) =>
+        {
+            if (e.NewValue is true)
+                PlayIntro();
+        };
+        Deactivated += (_, _) =>
+        {
+            if (capturing)
+                CancelCapture();
+        };
 
         SyncFromEngine();
     }
@@ -74,14 +75,13 @@ public partial class SettingsWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        IntPtr hwnd = new WindowInteropHelper(this).Handle;
-
-        int dark = 1;
-        DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, ref dark, sizeof(int));
+        hwnd = new WindowInteropHelper(this).Handle;
+        ApplyCaptionTheme();
 
         // Windows 11 Mica backdrop behind the whole window (title row included).
         int mica = 2;
-        if (DwmSetWindowAttribute(hwnd, 38 /* DWMWA_SYSTEMBACKDROP_TYPE */, ref mica, sizeof(int)) == 0)
+        hasMica = DwmSetWindowAttribute(hwnd, 38 /* DWMWA_SYSTEMBACKDROP_TYPE */, ref mica, sizeof(int)) == 0;
+        if (hasMica)
         {
             if (HwndSource.FromHwnd(hwnd)?.CompositionTarget is { } target)
                 target.BackgroundColor = Colors.Transparent;
@@ -95,22 +95,136 @@ public partial class SettingsWindow : Window
         }
     }
 
-    // Fade + slide the content in every time the window is shown.
+    // ---------- Theme ----------
+
+    static readonly Dictionary<string, (string Dark, string Light)> Tokens = new()
+    {
+        ["WindowBg"] = ("#202020", "#F3F3F3"),
+        ["TextPrimary"] = ("#FFFFFF", "#E4000000"),
+        ["TextSecondary"] = ("#C5FFFFFF", "#9E000000"),
+        ["TextTertiary"] = ("#87FFFFFF", "#72000000"),
+        ["ErrorText"] = ("#FF99A4", "#C42B1C"),
+        ["CardBg"] = ("#0DFFFFFF", "#B3FFFFFF"),
+        ["CardBgHover"] = ("#12FFFFFF", "#E6FFFFFF"),
+        ["CardStroke"] = ("#1A000000", "#0F000000"),
+        ["DividerBrush"] = ("#33000000", "#0F000000"),
+        ["ControlFill"] = ("#0FFFFFFF", "#B3FFFFFF"),
+        ["ControlFillHover"] = ("#15FFFFFF", "#80F9F9F9"),
+        ["ControlFillPressed"] = ("#08FFFFFF", "#4DF9F9F9"),
+        ["ControlStroke"] = ("#17FFFFFF", "#1A000000"),
+        ["AccentStroke"] = ("#14FFFFFF", "#14FFFFFF"),
+        ["HoverOverlay"] = ("#0CFFFFFF", "#08000000"),
+        ["InsetBg"] = ("#26000000", "#0A000000"),
+        ["InsetStroke"] = ("#0DFFFFFF", "#0F000000"),
+        ["StrongFill"] = ("#8BFFFFFF", "#72000000"),
+        ["ToggleRailStroke"] = ("#C5FFFFFF", "#9E000000"),
+        ["ToggleRailFill"] = ("#19000000", "#05000000"),
+        ["ToggleRailHover"] = ("#0FFFFFFF", "#0F000000"),
+        ["ToggleKnob"] = ("#C5FFFFFF", "#9E000000"),
+        ["SliderThumb"] = ("#454545", "#FFFFFF"),
+        ["SliderThumbStroke"] = ("#18FFFFFF", "#1A000000"),
+        ["PopupBg"] = ("#2C2C2C", "#F9F9F9"),
+        ["PopupStroke"] = ("#1AFFFFFF", "#0F000000"),
+        ["InputFocusBg"] = ("#B31E1E1E", "#FFFFFF"),
+        ["InputUnderline"] = ("#8BFFFFFF", "#72000000"),
+        ["ScrollThumb"] = ("#5AFFFFFF", "#72000000"),
+        ["ScrollThumbHover"] = ("#8BFFFFFF", "#9E000000"),
+        ["GridLine"] = ("#14FFFFFF", "#14000000"),
+        ["RowStroke"] = ("#1A000000", "#0F000000"),
+    };
+
+    static WpfColor Hex(string hex) => (WpfColor)System.Windows.Media.ColorConverter.ConvertFromString(hex);
+
+    static WpfColor ToWpf(System.Drawing.Color c, byte alpha = 255) => WpfColor.FromArgb(alpha, c.R, c.G, c.B);
+
+    void SetBrush(string key, WpfColor color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        Resources[key] = brush;
+    }
+
+    System.Windows.Media.Brush R(string key) => (System.Windows.Media.Brush)Resources[key];
+
+    // Swaps every theme brush; DynamicResource references in the XAML update on their own.
+    void ApplyTheme()
+    {
+        bool dark = Theme.IsDark;
+        foreach (var (key, value) in Tokens)
+            SetBrush(key, Hex(dark ? value.Dark : value.Light));
+
+        SetBrush("Accent", ToWpf(Theme.Accent));
+        SetBrush("OnAccent", ToWpf(Theme.OnAccent));
+        SetBrush("AccentSubtle", ToWpf(Theme.Accent, (byte)(dark ? 0x38 : 0x30)));
+
+        if (hwnd != IntPtr.Zero)
+            ApplyCaptionTheme();
+        DrawCurve();
+    }
+
+    // Light or dark caption buttons and Mica tint.
+    void ApplyCaptionTheme()
+    {
+        int dark = Theme.IsDark ? 1 : 0;
+        DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, ref dark, sizeof(int));
+        if (hasMica)
+            Background = System.Windows.Media.Brushes.Transparent;
+    }
+
+    void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (syncing || !IsInitialized || ThemeCombo.SelectedItem is not ComboBoxItem { Tag: string theme })
+            return;
+        Engine.S.Theme = theme;
+        Engine.S.Save();
+        Theme.Refresh();
+    }
+
+    void AccentToggle_Changed(object sender, RoutedEventArgs e)
+    {
+        AccentLabel.Text = AccentToggle.IsChecked == true ? "On" : "Off";
+        if (syncing || !IsInitialized)
+            return;
+        Engine.S.UseSystemAccent = AccentToggle.IsChecked == true;
+        Engine.S.Save();
+        Theme.Refresh();
+    }
+
+    // ---------- Intro ----------
+
+    // Cards rise and fade in one after another each time the window opens.
     void PlayIntro()
     {
+        var items = new List<FrameworkElement> { Banner };
+        int rows = Math.Max(LeftColumn.Children.Count, RightColumn.Children.Count);
+        for (int i = 0; i < rows; i++)
+        {
+            if (i < LeftColumn.Children.Count)
+                items.Add((FrameworkElement)LeftColumn.Children[i]);
+            if (i < RightColumn.Children.Count)
+                items.Add((FrameworkElement)RightColumn.Children[i]);
+        }
+
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        PageRoot.BeginAnimation(UIElement.OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)));
-        PageShift.BeginAnimation(TranslateTransform.YProperty,
-            new DoubleAnimation(16, 0, TimeSpan.FromMilliseconds(380)) { EasingFunction = ease });
+        for (int i = 0; i < items.Count; i++)
+        {
+            var el = items[i];
+            if (el.RenderTransform is not TranslateTransform shift)
+                el.RenderTransform = shift = new TranslateTransform();
+            var delay = TimeSpan.FromMilliseconds(i * 45);
+            el.Opacity = 0;
+            el.BeginAnimation(OpacityProperty,
+                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260)) { BeginTime = delay });
+            shift.BeginAnimation(TranslateTransform.YProperty,
+                new DoubleAnimation(18, 0, TimeSpan.FromMilliseconds(420)) { BeginTime = delay, EasingFunction = ease });
+        }
     }
+
+    // ---------- Live test ----------
 
     // Rows with clear edges so you can see how smooth the motion is.
     void BuildTestRows()
     {
-        var landmark = new SolidColorBrush(Argb(0x38, 0x4C, 0xC2, 0xFF));
-        var normal = new SolidColorBrush(Argb(0x0D, 255, 255, 255));
-        var stroke = new SolidColorBrush(Argb(0x1A, 0, 0, 0));
         for (int i = 1; i <= 40; i++)
         {
             bool mark = i % 5 == 0;
@@ -118,29 +232,31 @@ public partial class SettingsWindow : Window
             row.Children.Add(new TextBlock
             {
                 Text = $"Row {i:00}",
-                Foreground = TextBrush,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(14, 0, 0, 0)
             });
-            row.Children.Add(new TextBlock
+            var hint = new TextBlock
             {
                 Text = mark ? "Landmark" : "Scroll to test",
                 FontSize = 12,
-                Foreground = mark ? SecondaryBrush : TertiaryBrush,
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 14, 0)
-            });
-            TestPanel.Children.Add(new Border
+            };
+            hint.SetResourceReference(TextBlock.ForegroundProperty, mark ? "TextSecondary" : "TextTertiary");
+            row.Children.Add(hint);
+
+            var border = new Border
             {
                 Height = 44,
                 Margin = new Thickness(0, 0, 0, 4),
                 CornerRadius = new CornerRadius(4),
-                Background = mark ? landmark : normal,
-                BorderBrush = stroke,
                 BorderThickness = new Thickness(1),
                 Child = row
-            });
+            };
+            border.SetResourceReference(Border.BackgroundProperty, mark ? "AccentSubtle" : "ControlFill");
+            border.SetResourceReference(Border.BorderBrushProperty, "RowStroke");
+            TestPanel.Children.Add(border);
         }
     }
 
@@ -151,17 +267,46 @@ public partial class SettingsWindow : Window
         e.Handled = true;
         double next = TestScroll.VerticalOffset - e.Delta * 0.8;
         TestScroll.ScrollToVerticalOffset(Math.Clamp(next, 0, TestScroll.ScrollableHeight));
-        // Our own smoothed output arrives as many tiny events; only restart the dot on bigger jumps or when idle.
-        if (!dotRunning || dotClock.ElapsedMilliseconds > 150)
-            StartCurveDot();
+        StartCurveDot();
     }
+
+    // Same delta-based scrolling for the page itself (only matters on short screens).
+    void PageScroll_Wheel(object sender, MouseWheelEventArgs e)
+    {
+        if (IsInside(e.OriginalSource, TestScroll) || IsInside(e.OriginalSource, ExcludedList))
+            return; // those scroll themselves
+        if (PageScroll.ScrollableHeight <= 0)
+            return;
+        e.Handled = true;
+        double next = PageScroll.VerticalOffset - e.Delta * 0.8;
+        PageScroll.ScrollToVerticalOffset(Math.Clamp(next, 0, PageScroll.ScrollableHeight));
+    }
+
+    static bool IsInside(object source, DependencyObject container)
+    {
+        for (var d = source as DependencyObject; d != null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (d == container)
+                return true;
+        }
+        return false;
+    }
+
+    // ---------- Sync ----------
 
     void UpdateStatus()
     {
         bool on = Engine.S.Enabled;
-        StatusDot.Fill = on ? AccentBrush : PausedBrush;
+        StatusDot.SetResourceReference(Shape.FillProperty, on ? "Accent" : "TextTertiary");
         StatusText.Text = on ? "Active" : "Paused";
         ToggleLabel.Text = on ? "On" : "Off";
+    }
+
+    void UpdateFeelText()
+    {
+        GlideValue.Text = BannerGlide.Text = $"{Engine.S.GlideMs:0} ms";
+        DistanceValue.Text = BannerDistance.Text = $"{Engine.S.Distance:0.0}x";
+        AccelValue.Text = BannerAccel.Text = $"{Engine.S.MaxAcceleration:0.0}x";
     }
 
     public void SyncFromEngine()
@@ -171,20 +316,18 @@ public partial class SettingsWindow : Window
         UpdateStatus();
 
         GlideSlider.Value = Math.Clamp(Engine.S.GlideMs, GlideSlider.Minimum, GlideSlider.Maximum);
-        GlideValue.Text = $"{Engine.S.GlideMs:0} ms";
-
         DistanceSlider.Value = Math.Clamp(Engine.S.Distance * 10, DistanceSlider.Minimum, DistanceSlider.Maximum);
-        DistanceValue.Text = $"{Engine.S.Distance:0.0}x";
-
         AccelSlider.Value = Math.Clamp(Engine.S.MaxAcceleration * 10, AccelSlider.Minimum, AccelSlider.Maximum);
-        AccelValue.Text = $"{Engine.S.MaxAcceleration:0.0}x";
-
+        UpdateFeelText();
         UpdatePresetHighlights();
 
-        CurveCombo.SelectedItem = CurveCombo.Items.OfType<ComboBoxItem>()
-            .FirstOrDefault(i => (string)i.Tag == Engine.S.Curve) ?? CurveCombo.Items[0];
+        CurveCombo.SelectedItem = FindItem(CurveCombo, Engine.S.Curve);
         UpdateCurveDesc();
         DrawCurve();
+
+        ThemeCombo.SelectedItem = FindItem(ThemeCombo, Engine.S.Theme);
+        AccentToggle.IsChecked = Engine.S.UseSystemAccent;
+        AccentLabel.Text = Engine.S.UseSystemAccent ? "On" : "Off";
 
         ExcludedList.Items.Clear();
         foreach (var app in Engine.S.ExcludedApps)
@@ -197,6 +340,9 @@ public partial class SettingsWindow : Window
         syncing = false;
     }
 
+    static object FindItem(System.Windows.Controls.ComboBox combo, string tag) =>
+        combo.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == tag) ?? combo.Items[0];
+
     void UpdatePresetHighlights()
     {
         HighlightPreset(SnappyBtn, 140, 1.2);
@@ -208,9 +354,9 @@ public partial class SettingsWindow : Window
     {
         bool active = Math.Abs(Engine.S.GlideMs - glideMs) < 0.5
                    && Math.Abs(Engine.S.Distance - distance) < 0.05;
-        btn.Background = active ? AccentBrush : ControlFillBrush;
-        btn.BorderBrush = active ? AccentStrokeBrush : ControlStrokeBrush;
-        btn.Foreground = active ? OnAccentBrush : TextBrush;
+        btn.SetResourceReference(BackgroundProperty, active ? "Accent" : "ControlFill");
+        btn.SetResourceReference(BorderBrushProperty, active ? "AccentStroke" : "ControlStroke");
+        btn.SetResourceReference(ForegroundProperty, active ? "OnAccent" : "TextPrimary");
     }
 
     void EnabledToggle_Changed(object sender, RoutedEventArgs e)
@@ -241,14 +387,9 @@ public partial class SettingsWindow : Window
         if (syncing || !IsInitialized)
             return;
         Engine.S.GlideMs = Math.Round(GlideSlider.Value);
-        GlideValue.Text = $"{Engine.S.GlideMs:0} ms";
-
         Engine.S.Distance = Math.Round(DistanceSlider.Value) / 10.0;
-        DistanceValue.Text = $"{Engine.S.Distance:0.0}x";
-
         Engine.S.MaxAcceleration = Math.Round(AccelSlider.Value) / 10.0;
-        AccelValue.Text = $"{Engine.S.MaxAcceleration:0.0}x";
-
+        UpdateFeelText();
         UpdatePresetHighlights();
         if (sender == GlideSlider)
             DrawCurve();
@@ -260,9 +401,7 @@ public partial class SettingsWindow : Window
 
     void CurveCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (syncing || !IsInitialized)
-            return;
-        if (CurveCombo.SelectedItem is not ComboBoxItem { Tag: string curve })
+        if (syncing || !IsInitialized || CurveCombo.SelectedItem is not ComboBoxItem { Tag: string curve })
             return;
         Engine.S.Curve = curve;
         Engine.S.Save();
@@ -303,6 +442,7 @@ public partial class SettingsWindow : Window
             return;
         CurveCanvas.Children.Clear();
         var r = PlotRect();
+        var accent = ToWpf(Theme.Accent);
 
         // Horizontal grid lines at 0, 25, 50, 75, 100% of the distance.
         for (int i = 0; i <= 4; i++)
@@ -314,7 +454,7 @@ public partial class SettingsWindow : Window
                 X2 = r.Right,
                 Y1 = y,
                 Y2 = y,
-                Stroke = GridBrush,
+                Stroke = R("GridLine"),
                 StrokeThickness = 1,
                 StrokeDashArray = i is 0 or 4 ? null : new DoubleCollection { 3, 3 }
             });
@@ -327,7 +467,7 @@ public partial class SettingsWindow : Window
             {
                 Text = ms == 0 ? "0" : $"{ms / 1000:0.#} s",
                 FontSize = 11,
-                Foreground = TertiaryBrush
+                Foreground = R("TextTertiary")
             };
             label.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
             double x = r.Left + ms / AxisMs * r.Width - label.DesiredSize.Width / 2;
@@ -350,12 +490,13 @@ public partial class SettingsWindow : Window
         CurveCanvas.Children.Add(new Polygon
         {
             Points = fillPts,
-            Fill = new LinearGradientBrush(Argb(0x50, 0x4C, 0xC2, 0xFF), Argb(0x00, 0x4C, 0xC2, 0xFF), 90)
+            Fill = new LinearGradientBrush(WpfColor.FromArgb(0x50, accent.R, accent.G, accent.B),
+                                           WpfColor.FromArgb(0x00, accent.R, accent.G, accent.B), 90)
         });
         CurveCanvas.Children.Add(new Polyline
         {
             Points = pts,
-            Stroke = AccentBrush,
+            Stroke = R("Accent"),
             StrokeThickness = 2,
             StrokeLineJoin = PenLineJoin.Round
         });
@@ -364,13 +505,13 @@ public partial class SettingsWindow : Window
         {
             Width = 12,
             Height = 12,
-            Fill = AccentBrush,
-            Stroke = TextBrush,
+            Fill = R("Accent"),
+            Stroke = Theme.IsDark ? System.Windows.Media.Brushes.White : R("SliderThumb"),
             StrokeThickness = 2,
             Visibility = dotRunning ? Visibility.Visible : Visibility.Hidden,
             Effect = new System.Windows.Media.Effects.DropShadowEffect
             {
-                Color = AccentColor,
+                Color = accent,
                 BlurRadius = 12,
                 ShadowDepth = 0,
                 Opacity = 0.9
@@ -380,22 +521,34 @@ public partial class SettingsWindow : Window
         PlaceDot();
     }
 
-    // Animate a dot along the curve so you can see the motion of one scroll.
+    // Animate a dot along the curve to show one scroll's motion.
+    // Once started it always runs to the end; new scrolls during the run don't restart it.
     void StartCurveDot()
     {
-        dotClock.Restart();
-        if (!dotRunning)
+        if (dotRunning)
+            return;
+
+        // Finish when the curve has settled (or the graph ends), then linger briefly.
+        dotEndMs = AxisMs;
+        for (double t = 0; t <= AxisMs; t += 10)
         {
-            dotRunning = true;
-            CompositionTarget.Rendering += OnRenderDot;
+            if (Engine.CurveProgress(Engine.S.Curve, Engine.S.GlideMs, t) >= 0.995)
+            {
+                dotEndMs = t;
+                break;
+            }
         }
+
+        dotClock.Restart();
+        dotRunning = true;
+        CompositionTarget.Rendering += OnRenderDot;
         if (curveDot != null)
             curveDot.Visibility = Visibility.Visible;
     }
 
     void OnRenderDot(object? sender, EventArgs e)
     {
-        if (dotClock.ElapsedMilliseconds > AxisMs + 250)
+        if (dotClock.ElapsedMilliseconds > dotEndMs + 300)
         {
             dotRunning = false;
             CompositionTarget.Rendering -= OnRenderDot;
@@ -410,7 +563,7 @@ public partial class SettingsWindow : Window
     {
         if (curveDot == null)
             return;
-        double t = Math.Min(dotClock.Elapsed.TotalMilliseconds, AxisMs);
+        double t = Math.Min(dotClock.Elapsed.TotalMilliseconds, dotEndMs);
         var p = CurvePoint(PlotRect(), t);
         Canvas.SetLeft(curveDot, p.X - curveDot.Width / 2);
         Canvas.SetTop(curveDot, p.Y - curveDot.Height / 2);
@@ -421,7 +574,7 @@ public partial class SettingsWindow : Window
     void ShowCurrentHotkey()
     {
         RenderKeycaps(Engine.S.HotkeyModifiers, Engine.S.HotkeyKey, pending: false);
-        BannerHotkey.Text = Hotkeys.Format(Engine.S.HotkeyModifiers, Engine.S.HotkeyKey);
+        BannerHotkey.Text = Hotkeys.Format(Engine.S.HotkeyModifiers, Engine.S.HotkeyKey) + " to toggle";
         EditHotkeyBtn.Content = "";
         EditHotkeyBtn.ToolTip = "Change shortcut";
         ResetHotkeyBtn.IsEnabled = !Hotkeys.IsDefault(Engine.S.HotkeyModifiers, Engine.S.HotkeyKey);
@@ -440,38 +593,44 @@ public partial class SettingsWindow : Window
             parts.Add("…");
         foreach (var part in parts)
         {
-            HotkeyKeys.Children.Add(new Border
+            var text = new TextBlock
+            {
+                Text = part,
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center
+            };
+            text.SetResourceReference(TextBlock.ForegroundProperty, pending ? "TextPrimary" : "OnAccent");
+
+            var cap = new Border
             {
                 MinWidth = 28,
                 Padding = new Thickness(8, 4, 8, 5),
                 Margin = new Thickness(4, 0, 0, 0),
                 CornerRadius = new CornerRadius(4),
-                Background = pending ? ControlFillBrush : AccentBrush,
-                BorderBrush = pending ? AccentBrush : AccentStrokeBrush,
                 BorderThickness = new Thickness(1),
-                Child = new TextBlock
-                {
-                    Text = part,
-                    FontSize = 12,
-                    FontWeight = FontWeights.SemiBold,
-                    Foreground = pending ? TextBrush : OnAccentBrush,
-                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center
-                }
-            });
+                Child = text
+            };
+            cap.SetResourceReference(Border.BackgroundProperty, pending ? "ControlFill" : "Accent");
+            cap.SetResourceReference(Border.BorderBrushProperty, pending ? "Accent" : "AccentStroke");
+            HotkeyKeys.Children.Add(cap);
         }
     }
 
     void ShowHotkeyMessage(string text, bool error)
     {
         HotkeyMessage.Text = text;
-        HotkeyMessage.Foreground = error ? ErrorBrush : SecondaryBrush;
+        HotkeyMessage.SetResourceReference(TextBlock.ForegroundProperty, error ? "ErrorText" : "TextSecondary");
         HotkeyMessage.Visibility = Visibility.Visible;
     }
 
     void EditHotkey_Click(object sender, RoutedEventArgs e)
     {
         if (capturing)
-        { CancelCapture(); return; }
+        {
+            CancelCapture();
+            return;
+        }
         capturing = true;
         suspendHotkey(); // so pressing the current shortcut reaches this window instead of toggling
         RenderKeycaps(0, 0, pending: true);
@@ -509,16 +668,25 @@ public partial class SettingsWindow : Window
     protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
     {
         if (!capturing)
-        { base.OnPreviewKeyDown(e); return; }
+        {
+            base.OnPreviewKeyDown(e);
+            return;
+        }
         e.Handled = true;
 
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         uint mods = CurrentMods();
 
         if (key == Key.Escape && mods == 0)
-        { CancelCapture(); return; }
+        {
+            CancelCapture();
+            return;
+        }
         if (IsModifierKey(key))
-        { RenderKeycaps(mods, 0, pending: true); return; }
+        {
+            RenderKeycaps(mods, 0, pending: true);
+            return;
+        }
 
         uint vk = (uint)KeyInterop.VirtualKeyFromKey(key);
         if (vk == 0)
@@ -548,7 +716,10 @@ public partial class SettingsWindow : Window
     protected override void OnPreviewKeyUp(System.Windows.Input.KeyEventArgs e)
     {
         if (!capturing)
-        { base.OnPreviewKeyUp(e); return; }
+        {
+            base.OnPreviewKeyUp(e);
+            return;
+        }
         e.Handled = true;
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         if (IsModifierKey(key))

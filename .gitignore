@@ -15,3 +15,9 @@ publish/
 
 # Installers / binaries dropped in the folder
 *.exe
+
+# Shareable builds
+dist/
+
+# Icon preview from tools/make-icon.ps1
+tools/icon-preview.png

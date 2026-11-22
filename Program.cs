@@ -19,12 +19,19 @@ public class Settings
     public double MaxAcceleration { get; set; } = 3;   // 1 = no acceleration
     public int AccelWindowMs { get; set; } = 120;      // ticks closer together than this speed up
     public string Curve { get; set; } = "Spring";      // glide curve: "Spring", "EaseOut" or "Linear"
+    public string Theme { get; set; } = "System";      // "System", "Light" or "Dark"
+    public bool UseSystemAccent { get; set; } = true;  // false = always Windows blue
     public uint HotkeyModifiers { get; set; } = Hotkeys.DefaultModifiers; // MOD_ALT=1, MOD_CONTROL=2, MOD_SHIFT=4, MOD_WIN=8
     public uint HotkeyKey { get; set; } = Hotkeys.DefaultKey;             // virtual-key code (0x53 = S)
     public List<string> ExcludedApps { get; set; } = new(); // e.g. ["valorant", "game.exe"]
 
+#if PREVIEW
+    const string FolderName = "SmoothScroll.Preview"; // dev builds never touch the real settings
+#else
+    const string FolderName = "SmoothScroll";
+#endif
     static readonly string Dir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SmoothScroll");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), FolderName);
     public static readonly string FilePath = Path.Combine(Dir, "settings.json");
     static readonly JsonSerializerOptions Opt = new() { WriteIndented = true };
 
@@ -424,6 +431,7 @@ class TrayContext : ApplicationContext
     readonly Icon pausedIcon;
     string? activeAppForMenu;
     SettingsWindow? settingsWindow;
+    SynchronizationContext? uiContext;
     IntPtr hook;
 
     public TrayContext(bool showSettings = false)
@@ -438,16 +446,34 @@ class TrayContext : ApplicationContext
         activeIcon = CreateTrayIcon(active: true);
         pausedIcon = CreateTrayIcon(active: false);
 
+        Theme.Refresh();
         var menu = new ContextMenuStrip();
+        FluentMenuRenderer.Style(menu);
+        uiContext = SynchronizationContext.Current; // WinForms UI context, installed by the menu control
 
-        var openSettings = new ToolStripMenuItem("Settings...", null, (_, _) => OpenSettings())
+        // Re-theme when Windows switches light/dark or the accent color changes.
+        SystemEvents.UserPreferenceChanged += (_, _) =>
         {
-            Font = new Font(SystemFonts.MenuFont ?? Control.DefaultFont, FontStyle.Bold)
+            if (uiContext != null)
+                uiContext.Post(_ => Theme.Refresh(), null);
+            else
+                Theme.Refresh();
+        };
+
+        var openSettings = new ToolStripMenuItem("Settings", null, (_, _) => OpenSettings())
+        {
+            Tag = "", // Settings glyph
+            Font = new Font("Segoe UI Semibold", 10f)
         };
         menu.Items.Add(openSettings);
         menu.Items.Add(new ToolStripSeparator());
 
-        enabledItem = new ToolStripMenuItem("Enabled") { Checked = Engine.S.Enabled, CheckOnClick = true };
+        enabledItem = new ToolStripMenuItem("Smooth scrolling")
+        {
+            Checked = Engine.S.Enabled,
+            CheckOnClick = true,
+            ShowShortcutKeys = true
+        };
         enabledItem.CheckedChanged += (_, _) =>
         {
             Engine.S.Enabled = enabledItem.Checked;
@@ -487,7 +513,7 @@ class TrayContext : ApplicationContext
             }
         };
 
-        var feel = new ToolStripMenuItem("Feel");
+        var feel = new ToolStripMenuItem("Feel") { Tag = "" }; // Lightning bolt
         feel.DropDownItems.Add(Preset("Snappy", 140, 1.2));
         feel.DropDownItems.Add(Preset("Balanced", 250, 1.5));
         feel.DropDownItems.Add(Preset("Buttery", 420, 1.8));
@@ -497,23 +523,27 @@ class TrayContext : ApplicationContext
         startup.CheckedChanged += (_, _) => SetStartup(startup.Checked);
         menu.Items.Add(startup);
 
-        menu.Items.Add("Edit settings.json", null, (_, _) =>
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(new ToolStripMenuItem("Edit settings.json", null, (_, _) =>
         {
             if (!File.Exists(Settings.FilePath))
                 Engine.S.Save();
             Process.Start(new ProcessStartInfo(Settings.FilePath) { UseShellExecute = true });
-        });
-        menu.Items.Add("Reload settings", null, (_, _) =>
+        })
+        { Tag = "" }); // Edit
+        menu.Items.Add(new ToolStripMenuItem("Reload settings", null, (_, _) =>
         {
             Engine.Apply(Settings.Load());
             enabledItem.Checked = Engine.S.Enabled;
             ApplyHotkey(Engine.S.HotkeyModifiers, Engine.S.HotkeyKey);
             UpdateTrayStatus();
+            Theme.Refresh();
             if (settingsWindow is { IsVisible: true })
                 settingsWindow.SyncFromEngine();
-        });
+        })
+        { Tag = "" }); // Refresh
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Exit", null, (_, _) => ExitThread());
+        menu.Items.Add(new ToolStripMenuItem("Exit", null, (_, _) => ExitThread()) { Tag = "" }); // Power
 
         icon = new NotifyIcon { ContextMenuStrip = menu, Visible = true };
         icon.DoubleClick += (_, _) => OpenSettings();
@@ -541,7 +571,8 @@ class TrayContext : ApplicationContext
     }
 
     void UpdateHotkeyLabel() =>
-        enabledItem.Text = $"Enabled ({Hotkeys.Format(Engine.S.HotkeyModifiers, Engine.S.HotkeyKey)})";
+        enabledItem.ShortcutKeyDisplayString =
+            string.Join("+", Hotkeys.Parts(Engine.S.HotkeyModifiers, Engine.S.HotkeyKey));
 
     void UpdateTrayStatus()
     {
@@ -549,40 +580,10 @@ class TrayContext : ApplicationContext
         icon.Text = Engine.S.Enabled ? "SmoothScroll (Active)" : "SmoothScroll (Paused)";
     }
 
+    // Same artwork as app.ico, drawn at the exact tray size for the current DPI so it stays crisp.
     static Icon CreateTrayIcon(bool active)
     {
-        using var bmp = new Bitmap(32, 32);
-        using var g = Graphics.FromImage(bmp);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-
-        var bg = active ? Color.FromArgb(0, 120, 212) : Color.FromArgb(90, 90, 100); // Windows blue #0078D4
-        using var bgBrush = new SolidBrush(bg);
-        using var path = new GraphicsPath();
-        const int r = 8;
-        path.AddArc(1, 1, r, r, 180, 90);
-        path.AddArc(31 - r, 1, r, r, 270, 90);
-        path.AddArc(31 - r, 31 - r, r, r, 0, 90);
-        path.AddArc(1, 31 - r, r, r, 90, 90);
-        path.CloseFigure();
-        g.FillPath(bgBrush, path);
-
-        using var pen = new Pen(Color.White, 2.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        if (active)
-        {
-            // Scroll wheel pill + subtle up/down chevrons
-            g.DrawLine(pen, 16, 8, 16, 24);
-            g.DrawLine(pen, 11.5f, 12, 16, 7.5f);
-            g.DrawLine(pen, 20.5f, 12, 16, 7.5f);
-            g.DrawLine(pen, 11.5f, 20, 16, 24.5f);
-            g.DrawLine(pen, 20.5f, 20, 16, 24.5f);
-        }
-        else
-        {
-            // Pause bars when disabled
-            g.DrawLine(pen, 12.5f, 10, 12.5f, 22);
-            g.DrawLine(pen, 19.5f, 10, 19.5f, 22);
-        }
-
+        using var bmp = IconArt.Render(SystemInformation.SmallIconSize.Width, active);
         IntPtr hIcon = bmp.GetHicon();
         using var temp = Icon.FromHandle(hIcon);
         var cloned = (Icon)temp.Clone();
