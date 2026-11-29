@@ -17,7 +17,7 @@ public class Settings
     public double Distance { get; set; } = 1.5;        // multiplier on each wheel notch
     public double GlideMs { get; set; } = 250;         // roughly how long a glide lasts (higher = buttery)
     public double MaxAcceleration { get; set; } = 3;   // 1 = no acceleration
-    public int AccelWindowMs { get; set; } = 120;      // ticks closer together than this speed up
+    public int AccelWindowMs { get; set; } = 120;      // spinning faster than 1 notch per this many ms speeds up
     public string Curve { get; set; } = "Spring";      // glide curve: "Spring", "EaseOut" or "Linear"
     public string Theme { get; set; } = "System";      // "System", "Light" or "Dark"
     public bool UseSystemAccent { get; set; } = true;  // false = always Windows blue
@@ -231,6 +231,16 @@ static class Engine
     const double EaseOutRate = 1.5;   // "EaseOut": decay rate is this / glide time
     const double LinearSpan = 1.6;    // "Linear": a glide lasts this * glide time
 
+    // Direction changes stop the old glide at once and start the new direction already moving
+    // (0 = from rest like a fresh scroll, 1 = full speed). Letting the old glide fade out instead
+    // was tried: it keeps moving the wrong way for a moment, which feels like more lag, not less.
+    const double ReversalKick = 0.85;
+    const double ReversalWindowSec = 1.0; // only counts as a reversal if the last notch was this recent
+
+    // Acceleration follows wheel speed: boost starts above 1000 / AccelWindowMs notches per second
+    // and reaches MaxAcceleration at this many times that speed.
+    const double FullBoostFactor = 3.0;
+
     // Fraction (0..1) of one scroll's distance covered after tMs — used to draw the curve in Settings.
     public static double CurveProgress(string curve, double glideMs, double tMs)
     {
@@ -253,8 +263,8 @@ static class Engine
     static readonly ManualResetEventSlim wake = new(false);
     static readonly Stopwatch clock = Stopwatch.StartNew();
     static double remaining, carry, vel, linRate;
+    static double notchRate; // smoothed wheel speed in notches per second (current direction only)
     static int lastDir;
-    static double accel = 1;
     static long lastWheelMs = -100000;
 
     public static void Apply(Settings s)
@@ -330,19 +340,57 @@ static class Engine
 
     public static void Push(int delta)
     {
+        if (delta == 0)
+            return;
         lock (L)
         {
             long now = clock.ElapsedMilliseconds;
+            double sinceLast = (now - lastWheelMs) / 1000.0;
+            double T = Math.Max(0.02, S.GlideMs / 1000.0);
             int dir = Math.Sign(delta);
+            bool reversed = dir != lastDir && lastDir != 0 && sinceLast < ReversalWindowSec;
+
             if (dir != lastDir)
-            { remaining = 0; carry = 0; vel = 0; accel = 1; } // reversing direction stops the glide
-            accel = now - lastWheelMs < S.AccelWindowMs ? Math.Min(S.MaxAcceleration, accel + 0.25) : 1;
+            {
+                remaining = 0;
+                carry = 0;
+                vel = 0;
+                notchRate = 0;          // wheel speed is measured per direction
+                sinceLast = double.MaxValue;
+            }
+
+            double accel = UpdateAcceleration(Math.Abs(delta) / 120.0, sinceLast);
             lastWheelMs = now;
             lastDir = dir;
             remaining += delta * S.Distance * accel;
-            linRate = Math.Abs(remaining) / (LinearSpan * Math.Max(0.02, S.GlideMs / 1000.0));
+
+            // Start the new direction already moving so it responds immediately.
+            // For the spring, an initial speed of k * omega * distance blends from its usual
+            // slow start (k = 0) toward an instant ease-out (k = 1) without overshooting.
+            if (reversed)
+                vel = ReversalKick * (2.0 / T) * remaining;
+
+            linRate = Math.Abs(remaining) / (LinearSpan * T);
         }
         wake.Set();
+    }
+
+    // Boost each notch based on how fast the wheel is spinning, not just the gap since the last notch.
+    static double UpdateAcceleration(double notches, double sinceLastSec)
+    {
+        if (sinceLastSec > 0.4)
+            notchRate = 0; // a pause (or a new direction) starts the measurement over
+        else
+        {
+            double instant = notches / Math.Max(sinceLastSec, 0.004);
+            notchRate = notchRate == 0 ? instant : notchRate * 0.5 + instant * 0.5;
+        }
+
+        double startRate = 1000.0 / Math.Max(20, S.AccelWindowMs);
+        double fullRate = startRate * FullBoostFactor;
+        double t = Math.Clamp((notchRate - startRate) / (fullRate - startRate), 0, 1);
+        double eased = t * t * (3 - 2 * t); // smoothstep: no sudden jumps in boost
+        return 1 + (Math.Max(1, S.MaxAcceleration) - 1) * eased;
     }
 
     public static void Run()
