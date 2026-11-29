@@ -282,6 +282,14 @@ public partial class SettingsWindow : Window
     {
         int dark = Theme.IsDark ? 1 : 0;
         DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, ref dark, sizeof(int));
+
+        // With "Show accent color on title bars" on, Windows paints its accent over the title row.
+        // Keep the title row the same as the rest of the window, and the border a neutral theme gray.
+        int noCaptionColor = unchecked((int)0xFFFFFFFE); // DWMWA_COLOR_NONE
+        DwmSetWindowAttribute(hwnd, 35 /* DWMWA_CAPTION_COLOR */, ref noCaptionColor, sizeof(int));
+        int border = Theme.IsDark ? 0x003A3A3A : 0x00D6D6D6; // COLORREF (0x00BBGGRR)
+        DwmSetWindowAttribute(hwnd, 34 /* DWMWA_BORDER_COLOR */, ref border, sizeof(int));
+
         if (hasMica)
             Background = System.Windows.Media.Brushes.Transparent;
     }
