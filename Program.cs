@@ -22,7 +22,8 @@ public class Settings
     public double? CustomDistance { get; set; }        // (not a preset), restored by the Custom button
     public string Curve { get; set; } = "Spring";      // glide curve: "Spring", "EaseOut" or "Linear"
     public string Theme { get; set; } = "System";      // "System", "Light" or "Dark"
-    public bool UseSystemAccent { get; set; } = true;  // false = always Windows blue
+    public bool UseSystemAccent { get; set; } = true;  // false = AccentColor (or Windows blue)
+    public string? AccentColor { get; set; }           // e.g. "#0078D4", one of the Windows accent colors
     public uint HotkeyModifiers { get; set; } = Hotkeys.DefaultModifiers; // MOD_ALT=1, MOD_CONTROL=2, MOD_SHIFT=4, MOD_WIN=8
     public uint HotkeyKey { get; set; } = Hotkeys.DefaultKey;             // virtual-key code (0x53 = S)
     public List<string> ExcludedApps { get; set; } = new(); // e.g. ["valorant", "game.exe"]
@@ -472,7 +473,11 @@ static class Engine
 class TrayContext : ApplicationContext
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+#if PREVIEW
+    const string RunName = "ScrollSmooth.Preview"; // dev builds never touch the real startup entry
+#else
     const string RunName = "ScrollSmooth";
+#endif
 
     readonly NotifyIcon icon;
     readonly Native.HookProc proc; // keep a reference so the GC doesn't collect the delegate
@@ -575,6 +580,12 @@ class TrayContext : ApplicationContext
         MigrateStartupEntry();
         var startup = new ToolStripMenuItem("Start with Windows") { Checked = IsStartupOn(), CheckOnClick = true };
         startup.CheckedChanged += (_, _) => SetStartup(startup.Checked);
+        menu.Opening += (_, _) => // may have changed in the settings window
+        {
+            bool on = IsStartupOn();
+            if (startup.Checked != on)
+                startup.Checked = on;
+        };
         menu.Items.Add(startup);
 
         menu.Items.Add(new ToolStripSeparator());
@@ -721,13 +732,13 @@ class TrayContext : ApplicationContext
 #endif
     }
 
-    static bool IsStartupOn()
+    internal static bool IsStartupOn()
     {
         using var k = Registry.CurrentUser.OpenSubKey(RunKey);
         return k?.GetValue(RunName) != null;
     }
 
-    static void SetStartup(bool on)
+    internal static void SetStartup(bool on)
     {
         using var k = Registry.CurrentUser.OpenSubKey(RunKey, true);
         if (k == null)

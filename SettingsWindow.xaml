@@ -1,4 +1,4 @@
-﻿<Window x:Class="ScrollSmooth.SettingsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="ScrollSmooth" Width="980" SizeToContent="Height" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+﻿<Window x:Class="ScrollSmooth.SettingsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:ScrollSmooth" Title="ScrollSmooth" Width="1280" Height="840" MinWidth="860" MinHeight="560" ResizeMode="CanResize" WindowStartupLocation="CenterScreen"
         Background="{DynamicResource WindowBg}"
         Foreground="{DynamicResource TextPrimary}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" UseLayoutRounding="True" SnapsToDevicePixels="True">
@@ -8,7 +8,7 @@
         while Windows still draws the real caption buttons.
     -->
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="44" GlassFrameThickness="-1" ResizeBorderThickness="0" CornerRadius="0" UseAeroCaptionButtons="True" />
+        <WindowChrome CaptionHeight="48" GlassFrameThickness="-1" ResizeBorderThickness="6" CornerRadius="0" UseAeroCaptionButtons="True" />
     </WindowChrome.WindowChrome>
 
     <Window.Resources>
@@ -48,6 +48,12 @@
         <SolidColorBrush x:Key="ScrollThumbHover" Color="#8BFFFFFF" />
         <SolidColorBrush x:Key="GridLine" Color="#14FFFFFF" />
         <SolidColorBrush x:Key="RowStroke" Color="#1A000000" />
+        <SolidColorBrush x:Key="AccentText" Color="#99EBFF" />
+        <SolidColorBrush x:Key="NavSelected" Color="#0FFFFFFF" />
+        <SolidColorBrush x:Key="CardBgSecondary" Color="#08FFFFFF" />
+        <SolidColorBrush x:Key="InfoBg" Color="#08FFFFFF" />
+        <SolidColorBrush x:Key="InfoErrorBg" Color="#442726" />
+        <SolidColorBrush x:Key="BezelStand" Color="#3A3A3A" />
 
         <RadialGradientBrush x:Key="BloomBrush" GradientOrigin="0.35,0.8" Center="0.45,0.7" RadiusX="0.95" RadiusY="0.95">
             <GradientStop Offset="0" Color="#9BE1FF" />
@@ -549,479 +555,1245 @@
             </Setter>
         </Style>
 
-        <!--  ===== Excluded apps list =====  -->
-        <Style x:Key="FluentList" TargetType="ListBox">
+        <!--  ===== Page text =====  -->
+        <Style x:Key="PageTitle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI" />
+            <Setter Property="FontSize" Value="28" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="SectionHeader" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="1,26,0,8" />
+        </Style>
+        <Style x:Key="TileTitle" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!--  ===== Settings card (Windows 11 Settings row) =====  -->
+        <Style TargetType="local:SettingsCard">
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
-            <Setter Property="Padding" Value="4" />
+            <Setter Property="Background" Value="{DynamicResource CardBg}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStroke}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="16,0" />
+            <Setter Property="MinHeight" Value="68" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="local:SettingsCard">
+                        <Grid>
+                            <Border x:Name="Bd" MinHeight="{TemplateBinding MinHeight}"
+                                    CornerRadius="6"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}">
+                                <Grid Margin="{TemplateBinding Padding}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid x:Name="IconHost" Width="20" Height="20" Margin="4,0,20,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="GlyphText" HorizontalAlignment="Center" FontSize="18"
+                                                   Style="{StaticResource Glyph}"
+                                                   Text="{TemplateBinding Glyph}" />
+                                        <Image x:Name="IconImage" Width="20" Height="20"
+                                               Source="{TemplateBinding Icon}"
+                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                    </Grid>
+                                    <StackPanel Grid.Column="1" Margin="0,12,16,12" VerticalAlignment="Center">
+                                        <TextBlock Text="{TemplateBinding Header}" TextWrapping="Wrap" />
+                                        <TextBlock x:Name="Desc" FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondary}"
+                                                   Text="{TemplateBinding Description}"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <ContentPresenter Grid.Column="2" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="Chevron" Grid.Column="3" Margin="16,0,4,0" FontSize="12"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               Style="{StaticResource Glyph}"
+                                               Text="{TemplateBinding ActionGlyph}"
+                                               Visibility="Collapsed" />
+                                </Grid>
+                            </Border>
+                            <Border x:Name="Flash" CornerRadius="6" BorderThickness="2"
+                                    BorderBrush="{DynamicResource Accent}"
+                                    IsHitTestVisible="False" Opacity="0" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Glyph" Value="{x:Null}">
+                                <Setter TargetName="GlyphText" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="Glyph" Value="{x:Null}" />
+                                    <Condition Property="Icon" Value="{x:Null}" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="IconHost" Property="Visibility" Value="Collapsed" />
+                            </MultiTrigger>
+                            <Trigger Property="Description" Value="{x:Null}">
+                                <Setter TargetName="Desc" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                            <Trigger Property="IsClickable" Value="True">
+                                <Setter TargetName="Chevron" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsClickable" Value="True" />
+                                    <Condition Property="IsMouseOver" Value="True" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillHover}" />
+                            </MultiTrigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillPressed}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  ===== Settings expander =====  -->
+        <Style TargetType="local:SettingsExpander">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="local:SettingsExpander">
+                        <Grid>
+                            <Border CornerRadius="6"
+                                    Background="{DynamicResource CardBg}"
+                                    BorderBrush="{DynamicResource CardStroke}"
+                                    BorderThickness="1">
+                                <StackPanel>
+                                    <ToggleButton Cursor="Hand" Focusable="False"
+                                                  IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                        <ToggleButton.Template>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <Border x:Name="HB" MinHeight="68" CornerRadius="6" Background="Transparent">
+                                                    <ContentPresenter />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="HB" Property="Background" Value="{DynamicResource HoverOverlay}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsPressed" Value="True">
+                                                        <Setter TargetName="HB" Property="Opacity" Value="0.7" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </ToggleButton.Template>
+                                        <Grid Margin="16,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Width="20" Margin="4,0,20,0" FontSize="18" TextAlignment="Center"
+                                                       Foreground="{DynamicResource TextPrimary}"
+                                                       Style="{StaticResource Glyph}"
+                                                       Text="{TemplateBinding Glyph}" />
+                                            <StackPanel Grid.Column="1" Margin="0,12,16,12" VerticalAlignment="Center">
+                                                <TextBlock Foreground="{DynamicResource TextPrimary}"
+                                                           Text="{TemplateBinding Header}"
+                                                           TextWrapping="Wrap" />
+                                                <TextBlock x:Name="Desc" FontSize="12"
+                                                           Foreground="{DynamicResource TextSecondary}"
+                                                           Text="{TemplateBinding Description}"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <ContentPresenter Grid.Column="2" VerticalAlignment="Center"
+                                                              Content="{TemplateBinding HeaderContent}" />
+                                            <Border Grid.Column="3" Width="32" Height="32" Margin="12,0,-4,0" CornerRadius="4" Background="Transparent">
+                                                <TextBlock HorizontalAlignment="Center" FontSize="12"
+                                                           Foreground="{DynamicResource TextSecondary}"
+                                                           RenderTransformOrigin="0.5,0.5"
+                                                           Style="{StaticResource Glyph}"
+                                                           Text="&#xE70D;">
+                                                    <TextBlock.RenderTransform>
+                                                        <RotateTransform x:Name="ChevronSpin" />
+                                                    </TextBlock.RenderTransform>
+                                                </TextBlock>
+                                            </Border>
+                                        </Grid>
+                                    </ToggleButton>
+                                    <Border x:Name="Body" BorderThickness="0,1,0,0" CornerRadius="0,0,6,6"
+                                            Background="{DynamicResource CardBgSecondary}"
+                                            BorderBrush="{DynamicResource DividerBrush}"
+                                            Visibility="Collapsed">
+                                        <Border.RenderTransform>
+                                            <TranslateTransform x:Name="BodyShift" />
+                                        </Border.RenderTransform>
+                                        <ContentPresenter />
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="Flash" CornerRadius="6" BorderThickness="2"
+                                    BorderBrush="{DynamicResource Accent}"
+                                    IsHitTestVisible="False" Opacity="0" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Description" Value="{x:Null}">
+                                <Setter TargetName="Desc" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="Body" Property="Visibility" Value="Visible" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation EasingFunction="{StaticResource EaseOut}"
+                                                             Storyboard.TargetName="ChevronSpin" Storyboard.TargetProperty="Angle" To="180" Duration="0:0:0.2" />
+                                            <DoubleAnimation Storyboard.TargetName="Body" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.2" />
+                                            <DoubleAnimation EasingFunction="{StaticResource EaseOut}"
+                                                             Storyboard.TargetName="BodyShift" Storyboard.TargetProperty="Y" From="-10" To="0" Duration="0:0:0.28" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation EasingFunction="{StaticResource EaseOut}"
+                                                             Storyboard.TargetName="ChevronSpin" Storyboard.TargetProperty="Angle" To="0" Duration="0:0:0.2" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  ===== Plain card / home tile =====  -->
+        <Style x:Key="Tile" TargetType="Border">
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="{DynamicResource CardBg}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStroke}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="20,18,20,16" />
+        </Style>
+
+        <!--  ===== Navigation =====  -->
+        <Style x:Key="NavItem" TargetType="RadioButton">
+            <Setter Property="GroupName" Value="Nav" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Height="36" Margin="0,2" Background="Transparent">
+                            <Border x:Name="Sel" CornerRadius="4"
+                                    Background="{DynamicResource NavSelected}"
+                                    Opacity="0" />
+                            <Border x:Name="Hover" CornerRadius="4"
+                                    Background="{DynamicResource HoverOverlay}"
+                                    Opacity="0" />
+                            <StackPanel x:Name="Content" Margin="16,0,12,0" VerticalAlignment="Center" Orientation="Horizontal">
+                                <TextBlock Width="16" Margin="0,0,16,0"
+                                           Style="{StaticResource Glyph}"
+                                           Text="{TemplateBinding Tag}" />
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.08" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Sel" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Content" Property="Opacity" Value="0.7" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Back button in the title bar  -->
+        <Style x:Key="TitleBarButton" TargetType="Button">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="36" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="4" Background="Transparent">
+                            <ContentPresenter x:Name="C" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverOverlay}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="C" Property="Opacity" Value="0.6" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="C" Property="Opacity" Value="0.35" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Search box  -->
+        <Style x:Key="SearchBox" TargetType="TextBox"
+               BasedOn="{StaticResource FluentBox}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Grid>
+                            <Border x:Name="Bd" CornerRadius="4"
+                                    Background="{DynamicResource ControlFill}"
+                                    BorderBrush="{DynamicResource ControlStroke}"
+                                    BorderThickness="1" />
+                            <Border x:Name="Underline" Height="1" Margin="2,0" VerticalAlignment="Bottom"
+                                    Background="{DynamicResource InputUnderline}" />
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="10,0,36,0" VerticalAlignment="Center" Focusable="False" />
+                            <TextBlock x:Name="Hint" Margin="12,0" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextSecondary}"
+                                       IsHitTestVisible="False"
+                                       Text="{TemplateBinding Tag}"
+                                       Visibility="Collapsed" />
+                            <TextBlock Margin="0,0,12,0" HorizontalAlignment="Right" FontSize="13"
+                                       Foreground="{DynamicResource TextSecondary}"
+                                       IsHitTestVisible="False"
+                                       Style="{StaticResource Glyph}"
+                                       Text="&#xE721;" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Text" Value="">
+                                <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillHover}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource InputFocusBg}" />
+                                <Setter TargetName="Underline" Property="Height" Value="2" />
+                                <Setter TargetName="Underline" Property="Background" Value="{DynamicResource Accent}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Rows in popups (search results, running apps)  -->
+        <Style x:Key="MenuRow" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Grid MinHeight="36" Margin="0,1" Background="Transparent">
+                            <Border x:Name="Bg" CornerRadius="4"
+                                    Background="{DynamicResource ControlFill}"
+                                    Opacity="0" />
+                            <Rectangle x:Name="Pill" Width="3" Height="16" HorizontalAlignment="Left" RadiusX="1.5" RadiusY="1.5"
+                                       Fill="{DynamicResource Accent}"
+                                       Visibility="Collapsed" />
+                            <ContentPresenter Margin="12,6" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bg" Property="Opacity" Value="1" />
+                                <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="MenuList" TargetType="ListBox">
+            <Setter Property="ItemContainerStyle" Value="{StaticResource MenuRow}" />
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBox">
-                        <Border Padding="{TemplateBinding Padding}"
-                                CornerRadius="4"
-                                Background="{DynamicResource InsetBg}"
-                                BorderBrush="{DynamicResource InsetStroke}"
-                                BorderThickness="1">
-                            <ScrollViewer Focusable="False" HorizontalScrollBarVisibility="Disabled">
-                                <ItemsPresenter />
-                            </ScrollViewer>
-                        </Border>
+                        <ScrollViewer Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <ItemsPresenter />
+                        </ScrollViewer>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
-            <Setter Property="ItemContainerStyle">
+        </Style>
+        <Style x:Key="PopupPanel" TargetType="Border">
+            <Setter Property="Margin" Value="8,4,8,16" />
+            <Setter Property="Padding" Value="4" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="{DynamicResource PopupBg}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PopupStroke}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimary}" />
+            <Setter Property="Effect">
                 <Setter.Value>
-                    <Style TargetType="ListBoxItem">
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="ListBoxItem">
-                                    <Grid Height="32" Margin="0,1" Background="Transparent">
-                                        <Border x:Name="Sel" CornerRadius="4"
-                                                Background="{DynamicResource ControlFill}"
-                                                Opacity="0" />
-                                        <Border x:Name="HoverBg" CornerRadius="4"
-                                                Background="{DynamicResource ControlFill}"
-                                                Opacity="0" />
-                                        <Rectangle Width="3" Height="16" HorizontalAlignment="Left" RadiusX="1.5" RadiusY="1.5"
-                                                   Fill="{DynamicResource Accent}"
-                                                   RenderTransformOrigin="0.5,0.5">
-                                            <Rectangle.RenderTransform>
-                                                <ScaleTransform x:Name="PillScale" ScaleY="0" />
-                                            </Rectangle.RenderTransform>
-                                        </Rectangle>
-                                        <StackPanel Margin="12,0" VerticalAlignment="Center" Orientation="Horizontal">
-                                            <TextBlock Margin="0,0,10,0" FontSize="14"
-                                                       Foreground="{DynamicResource TextSecondary}"
-                                                       Style="{StaticResource Glyph}"
-                                                       Text="&#xE7FC;" />
-                                            <ContentPresenter VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </Grid>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Trigger.EnterActions>
-                                                <BeginStoryboard>
-                                                    <Storyboard>
-                                                        <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.08" />
-                                                    </Storyboard>
-                                                </BeginStoryboard>
-                                            </Trigger.EnterActions>
-                                            <Trigger.ExitActions>
-                                                <BeginStoryboard>
-                                                    <Storyboard>
-                                                        <DoubleAnimation Storyboard.TargetName="HoverBg" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12" />
-                                                    </Storyboard>
-                                                </BeginStoryboard>
-                                            </Trigger.ExitActions>
-                                        </Trigger>
-                                        <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="Sel" Property="Opacity" Value="1" />
-                                            <Trigger.EnterActions>
-                                                <BeginStoryboard>
-                                                    <Storyboard>
-                                                        <DoubleAnimation EasingFunction="{StaticResource EaseOut}"
-                                                                         Storyboard.TargetName="PillScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.18" />
-                                                    </Storyboard>
-                                                </BeginStoryboard>
-                                            </Trigger.EnterActions>
-                                            <Trigger.ExitActions>
-                                                <BeginStoryboard>
-                                                    <Storyboard>
-                                                        <DoubleAnimation Storyboard.TargetName="PillScale" Storyboard.TargetProperty="ScaleY" To="0" Duration="0:0:0.1" />
-                                                    </Storyboard>
-                                                </BeginStoryboard>
-                                            </Trigger.ExitActions>
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
+                    <DropShadowEffect BlurRadius="16" Direction="270" Opacity="0.3" ShadowDepth="4" />
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!--  Accent-colored text link  -->
+        <Style x:Key="LinkButton" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentText}" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Margin="-8,0,0,0" Padding="8,5" CornerRadius="4" Background="Transparent">
+                            <StackPanel x:Name="C" Orientation="Horizontal">
+                                <ContentPresenter VerticalAlignment="Center" />
+                                <TextBlock Margin="8,1,0,0" FontSize="10"
+                                           Style="{StaticResource Glyph}"
+                                           Text="&#xE974;" />
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverOverlay}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="C" Property="Opacity" Value="0.6" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Hero stat tile (home page)  -->
+        <Style x:Key="HeroTile" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" MinWidth="148" Padding="14,12,18,12" CornerRadius="8"
+                                Background="{DynamicResource CardBg}"
+                                BorderBrush="{DynamicResource CardStroke}"
+                                BorderThickness="1">
+                            <ContentPresenter x:Name="C" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillHover}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillPressed}" />
+                                <Setter TargetName="C" Property="Opacity" Value="0.75" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Segmented preset picker (home page)  -->
+        <Style x:Key="Segment" TargetType="ToggleButton">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Grid Background="Transparent">
+                            <Border x:Name="Hover" CornerRadius="4"
+                                    Background="{DynamicResource HoverOverlay}"
+                                    Opacity="0" />
+                            <Border x:Name="Sel" CornerRadius="4"
+                                    Background="{DynamicResource Accent}"
+                                    Opacity="0">
+                                <Border.RenderTransform>
+                                    <ScaleTransform x:Name="SelScale" CenterX="40" CenterY="15" ScaleX="0.85" ScaleY="0.85" />
+                                </Border.RenderTransform>
+                            </Border>
+                            <ContentPresenter x:Name="C" Margin="10,0" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Hover" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource OnAccent}" />
+                                <Setter TargetName="Hover" Property="Opacity" Value="0" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Sel" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" />
+                                            <DoubleAnimation EasingFunction="{StaticResource EaseOut}"
+                                                             Storyboard.TargetName="SelScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.22" />
+                                            <DoubleAnimation EasingFunction="{StaticResource EaseOut}"
+                                                             Storyboard.TargetName="SelScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.22" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Sel" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12" />
+                                            <DoubleAnimation Storyboard.TargetName="SelScale" Storyboard.TargetProperty="ScaleX" To="0.85" Duration="0:0:0.12" />
+                                            <DoubleAnimation Storyboard.TargetName="SelScale" Storyboard.TargetProperty="ScaleY" To="0.85" Duration="0:0:0.12" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="C" Property="Opacity" Value="0.7" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="C" Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Preset tile (scroll feel page): name, values and a mini glide curve  -->
+        <Style x:Key="PresetTile" TargetType="ToggleButton">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Grid>
+                            <Border x:Name="Bd" Padding="14,12" CornerRadius="6"
+                                    Background="{DynamicResource CardBg}"
+                                    BorderBrush="{DynamicResource CardStroke}"
+                                    BorderThickness="1">
+                                <ContentPresenter x:Name="C" />
+                            </Border>
+                            <Border x:Name="Ring" CornerRadius="6" BorderThickness="2"
+                                    BorderBrush="{DynamicResource Accent}"
+                                    IsHitTestVisible="False" Opacity="0" />
+                            <Grid x:Name="Check" Width="18" Height="18" Margin="0,8,8,0" HorizontalAlignment="Right" VerticalAlignment="Top" Opacity="0">
+                                <Ellipse Fill="{DynamicResource Accent}" />
+                                <TextBlock HorizontalAlignment="Center" FontSize="10"
+                                           Foreground="{DynamicResource OnAccent}"
+                                           Style="{StaticResource Glyph}"
+                                           Text="&#xE73E;" />
+                            </Grid>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillHover}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ControlFillPressed}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSubtle}" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" />
+                                            <DoubleAnimation Storyboard.TargetName="Check" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="Ring" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15" />
+                                            <DoubleAnimation Storyboard.TargetName="Check" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.1" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="C" Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Theme preview tile: a tiny window drawn in the chosen mode (Tag = Light / Dark / System)  -->
+        <Style x:Key="ThemeTile" TargetType="RadioButton">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Width" Value="168" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <StackPanel Background="Transparent">
+                            <Grid>
+                                <Border x:Name="Frame" Padding="3" CornerRadius="9" BorderThickness="2" BorderBrush="Transparent">
+                                    <Viewbox Stretch="Uniform">
+                                        <Grid Width="160" Height="100">
+                                            <Border x:Name="Desk" CornerRadius="6" Background="#F3F3F3" />
+                                            <Border x:Name="Win" Margin="22,18,22,14" CornerRadius="5" Background="#FFFFFF" BorderBrush="#14000000" BorderThickness="1">
+                                                <Grid Margin="8,8,8,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="26" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <Rectangle Height="5" Margin="0,0,4,5" RadiusX="2" RadiusY="2"
+                                                                   Fill="{DynamicResource Accent}" />
+                                                        <Rectangle x:Name="N1" Height="4" Margin="0,0,6,4" RadiusX="2" RadiusY="2" Fill="#26000000" />
+                                                        <Rectangle x:Name="N2" Height="4" Margin="0,0,8,4" RadiusX="2" RadiusY="2" Fill="#26000000" />
+                                                        <Rectangle x:Name="N3" Height="4" Margin="0,0,5,0" RadiusX="2" RadiusY="2" Fill="#26000000" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1">
+                                                        <Border x:Name="C1" Height="16" Margin="0,0,0,4" CornerRadius="2" Background="#0D000000">
+                                                            <Border Width="12" Height="6" Margin="0,0,4,0" HorizontalAlignment="Right" CornerRadius="3"
+                                                                    Background="{DynamicResource Accent}" />
+                                                        </Border>
+                                                        <Border x:Name="C2" Height="16" CornerRadius="2" Background="#0D000000" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </Grid>
+                                    </Viewbox>
+                                </Border>
+                                <Grid x:Name="Check" Width="20" Height="20" Margin="0,10,10,0" HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
+                                    <Ellipse Fill="{DynamicResource Accent}" />
+                                    <TextBlock HorizontalAlignment="Center" FontSize="11"
+                                               Foreground="{DynamicResource OnAccent}"
+                                               Style="{StaticResource Glyph}"
+                                               Text="&#xE73E;" />
+                                </Grid>
+                            </Grid>
+                            <ContentPresenter Margin="0,8,0,0" HorizontalAlignment="Center" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="Dark">
+                                <Setter TargetName="Desk" Property="Background" Value="#1A1A1A" />
+                                <Setter TargetName="Win" Property="Background" Value="#2B2B2B" />
+                                <Setter TargetName="Win" Property="BorderBrush" Value="#1AFFFFFF" />
+                                <Setter TargetName="N1" Property="Fill" Value="#40FFFFFF" />
+                                <Setter TargetName="N2" Property="Fill" Value="#40FFFFFF" />
+                                <Setter TargetName="N3" Property="Fill" Value="#40FFFFFF" />
+                                <Setter TargetName="C1" Property="Background" Value="#14FFFFFF" />
+                                <Setter TargetName="C2" Property="Background" Value="#14FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="Tag" Value="System">
+                                <Setter TargetName="Desk" Property="Background">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Offset="0.5" Color="#F3F3F3" />
+                                            <GradientStop Offset="0.5" Color="#1A1A1A" />
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="Win" Property="Background">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Offset="0.5" Color="#FFFFFF" />
+                                            <GradientStop Offset="0.5" Color="#2B2B2B" />
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="N1" Property="Fill" Value="#33808080" />
+                                <Setter TargetName="N2" Property="Fill" Value="#33808080" />
+                                <Setter TargetName="N3" Property="Fill" Value="#33808080" />
+                                <Setter TargetName="C1" Property="Background" Value="#1A808080" />
+                                <Setter TargetName="C2" Property="Background" Value="#1A808080" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource TextTertiary}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                                <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Accent color swatch (Background = the color)  -->
+        <Style x:Key="Swatch" TargetType="RadioButton">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="GroupName" Value="Swatch" />
+            <Setter Property="Width" Value="44" />
+            <Setter Property="Height" Value="44" />
+            <Setter Property="Margin" Value="0,0,4,4" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Background="Transparent">
+                            <Border x:Name="Ring" CornerRadius="7" BorderThickness="2" BorderBrush="Transparent" />
+                            <Border x:Name="Chip" Margin="4" CornerRadius="4"
+                                    Background="{TemplateBinding Background}" />
+                            <TextBlock x:Name="Check" HorizontalAlignment="Center" FontSize="14"
+                                       Foreground="{TemplateBinding Foreground}"
+                                       Style="{StaticResource Glyph}"
+                                       Text="&#xE73E;" Visibility="Collapsed" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource TextTertiary}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource TextPrimary}" />
+                                <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Info bar (messages under the shortcut)  -->
+        <Style x:Key="InfoBar" TargetType="Border">
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStroke}" />
+            <Setter Property="Padding" Value="16,12" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+
+        <!--  App artwork (same as the icon)  -->
+        <Style x:Key="AppTile" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource BloomBrush}" />
+            <Setter Property="CornerRadius" Value="12" />
+        </Style>
     </Window.Resources>
 
-    <Grid>
+    <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
+            <RowDefinition Height="48" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="300" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
 
         <!--  ============ Title bar (caption buttons are drawn by Windows) ============  -->
-        <StackPanel x:Name="TitleBar" Height="44" Margin="16,0,0,0" Orientation="Horizontal">
-            <Border Width="16" Height="16" VerticalAlignment="Center" CornerRadius="4"
+        <StackPanel x:Name="TitleBar" Grid.ColumnSpan="2" Margin="4,0,0,0" Orientation="Horizontal">
+            <Button x:Name="BackBtn" VerticalAlignment="Center" Click="Back_Click" Content="&#xE72B;" IsEnabled="False"
+                    Style="{StaticResource TitleBarButton}"
+                    ToolTip="Back" />
+            <Border Width="16" Height="16" Margin="8,0,0,0" VerticalAlignment="Center" CornerRadius="4"
                     Background="{StaticResource BloomBrush}">
                 <Path Width="7" Height="10"
                       Data="{StaticResource ScrollArrows}"
                       Stretch="Uniform" Stroke="White" StrokeEndLineCap="Round" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeThickness="1.4" />
             </Border>
             <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12" Text="ScrollSmooth" />
+            <Border x:Name="PreviewBadge" Margin="10,0,0,0" Padding="7,1,7,2" VerticalAlignment="Center" CornerRadius="4"
+                    Background="{DynamicResource AccentSubtle}"
+                    Visibility="Collapsed">
+                <TextBlock FontSize="11" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AccentText}"
+                           Text="Preview" />
+            </Border>
         </StackPanel>
 
-        <ScrollViewer x:Name="PageScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="PageScroll_Wheel" VerticalScrollBarVisibility="Auto">
-            <Grid x:Name="PageRoot" Margin="28,0,28,28">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+        <!--  ============ Navigation pane ============  -->
+        <Grid x:Name="NavPane" Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
 
-                <!--  ============ Banner: app + live feel stats + master toggle ============  -->
-                <Grid x:Name="Banner" Grid.Row="1" Margin="0,6,0,22">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+            <!--  App card (like the account card in Settings)  -->
+            <Grid Margin="20,8,16,20">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Width="60" Height="60"
+                        Style="{StaticResource AppTile}">
+                    <Path Width="15" Height="22"
+                          Data="{StaticResource ScrollArrows}"
+                          Stretch="Uniform" Stroke="White" StrokeEndLineCap="Round" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeThickness="2.2" />
+                </Border>
+                <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
+                    <TextBlock FontSize="15" FontWeight="SemiBold" Text="ScrollSmooth" />
+                    <StackPanel Margin="0,2,0,0" Orientation="Horizontal">
+                        <Ellipse x:Name="NavStatusDot" Width="6" Height="6" Margin="0,1,6,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="NavStatusText" FontSize="12"
+                                   Foreground="{DynamicResource TextSecondary}"
+                                   Text="Active" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
 
-                    <Border Width="104" Height="68" CornerRadius="6"
-                            Background="{StaticResource BloomBrush}"
-                            BorderBrush="#000000" BorderThickness="2">
-                        <Path Width="16" Height="24"
-                              Data="{StaticResource ScrollArrows}"
-                              Stretch="Uniform" Stroke="White" StrokeEndLineCap="Round" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeThickness="2.2" />
+            <!--  Find a setting  -->
+            <Grid Grid.Row="1" Margin="16,0,16,12">
+                <TextBox x:Name="SearchBox" GotKeyboardFocus="SearchBox_GotFocus" PreviewKeyDown="SearchBox_PreviewKeyDown"
+                         Style="{StaticResource SearchBox}"
+                         Tag="Find a setting" TextChanged="SearchBox_TextChanged" />
+                <Popup x:Name="SearchPopup"
+                       Width="{Binding ActualWidth, ElementName=SearchBox}"
+                       AllowsTransparency="True" HorizontalOffset="-8" Placement="Bottom"
+                       PlacementTarget="{Binding ElementName=SearchBox}"
+                       PopupAnimation="Fade" StaysOpen="False">
+                    <Border MaxHeight="360"
+                            Style="{StaticResource PopupPanel}">
+                        <ListBox x:Name="SearchResults" PreviewMouseLeftButtonUp="SearchResults_Click"
+                                 Style="{StaticResource MenuList}" />
                     </Border>
+                </Popup>
+            </Grid>
 
-                    <StackPanel Grid.Column="1" Margin="18,0,12,0" VerticalAlignment="Center">
-                        <TextBlock FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="20" FontWeight="SemiBold" Text="ScrollSmooth" />
-                        <StackPanel Margin="0,3,0,0" Orientation="Horizontal">
-                            <Ellipse x:Name="StatusDot" Width="6" Height="6" Margin="0,1,6,0" VerticalAlignment="Center" />
-                            <TextBlock x:Name="StatusText" FontSize="12"
-                                       Foreground="{DynamicResource TextSecondary}"
-                                       Text="Active" />
-                            <TextBlock FontSize="12"
-                                       Foreground="{DynamicResource TextTertiary}"
-                                       Text="  ·  " />
-                            <TextBlock x:Name="BannerHotkey" FontSize="12"
-                                       Foreground="{DynamicResource TextSecondary}"
-                                       Text="Ctrl + Alt + S to toggle" />
-                        </StackPanel>
-                    </StackPanel>
+            <!--  Pages  -->
+            <Grid x:Name="NavHost" Grid.Row="2" Margin="12,0,12,12">
+                <StackPanel x:Name="NavItems">
+                    <RadioButton x:Name="NavHome" Checked="Nav_Checked" Content="Home"
+                                 Style="{StaticResource NavItem}"
+                                 Tag="&#xE80F;" Uid="Home" />
+                    <RadioButton Checked="Nav_Checked" Content="Scroll feel"
+                                 Style="{StaticResource NavItem}"
+                                 Tag="&#xE945;" Uid="Feel" />
+                    <RadioButton Checked="Nav_Checked" Content="Shortcut"
+                                 Style="{StaticResource NavItem}"
+                                 Tag="&#xE765;" Uid="Shortcut" />
+                    <RadioButton Checked="Nav_Checked" Content="Excluded apps"
+                                 Style="{StaticResource NavItem}"
+                                 Tag="&#xE71D;" Uid="Apps" />
+                    <RadioButton Checked="Nav_Checked" Content="Personalization"
+                                 Style="{StaticResource NavItem}"
+                                 Tag="&#xE771;" Uid="Personalize" />
+                    <RadioButton Checked="Nav_Checked" Content="About"
+                                 Style="{StaticResource NavItem}"
+                                 Tag="&#xE946;" Uid="About" />
+                </StackPanel>
+                <!--  Shared selection pill that slides between items  -->
+                <Rectangle x:Name="NavPill" Width="3" Height="16" Margin="0,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" RadiusX="1.5" RadiusY="1.5"
+                           Fill="{DynamicResource Accent}"
+                           IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+                    <Rectangle.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform x:Name="NavPillScale" />
+                            <TranslateTransform x:Name="NavPillShift" />
+                        </TransformGroup>
+                    </Rectangle.RenderTransform>
+                </Rectangle>
+            </Grid>
+        </Grid>
 
-                    <!--  Glide  -->
-                    <Grid Grid.Column="2" Margin="0,0,32,0" VerticalAlignment="Center">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Margin="0,0,12,0" FontSize="20"
-                                   Foreground="{DynamicResource Accent}"
-                                   Style="{StaticResource Glyph}"
-                                   Text="&#xE916;" />
-                        <StackPanel Grid.Column="1">
-                            <TextBlock x:Name="BannerGlide" FontWeight="SemiBold" Text="250 ms" />
-                            <TextBlock FontSize="12"
-                                       Foreground="{DynamicResource TextSecondary}"
-                                       Text="Glide smoothness" />
-                        </StackPanel>
-                    </Grid>
+        <!--  ============ Content ============  -->
+        <Grid x:Name="ContentArea" Grid.Row="1" Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <TextBlock x:Name="PageTitle" Margin="36,2,36,22"
+                       Style="{StaticResource PageTitle}"
+                       Text="Home" />
 
-                    <!--  Distance  -->
-                    <Grid Grid.Column="3" Margin="0,0,32,0" VerticalAlignment="Center">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Margin="0,0,12,0" FontSize="20"
-                                   Foreground="{DynamicResource Accent}"
-                                   Style="{StaticResource Glyph}"
-                                   Text="&#xE8CB;" />
-                        <StackPanel Grid.Column="1">
-                            <TextBlock x:Name="BannerDistance" FontWeight="SemiBold" Text="1.5x" />
-                            <TextBlock FontSize="12"
-                                       Foreground="{DynamicResource TextSecondary}"
-                                       Text="Scroll distance" />
-                        </StackPanel>
-                    </Grid>
+            <ScrollViewer x:Name="PageScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="PageScroll_Wheel" VerticalScrollBarVisibility="Auto">
+                <Grid x:Name="PageHost" Margin="36,0,36,36">
 
-                    <!--  Acceleration  -->
-                    <Grid Grid.Column="4" Margin="0,0,36,0" VerticalAlignment="Center">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Margin="0,0,12,0" FontSize="20"
-                                   Foreground="{DynamicResource Accent}"
-                                   Style="{StaticResource Glyph}"
-                                   Text="&#xEC4A;" />
-                        <StackPanel Grid.Column="1">
-                            <TextBlock x:Name="BannerAccel" FontWeight="SemiBold" Text="3.0x" />
-                            <TextBlock FontSize="12"
-                                       Foreground="{DynamicResource TextSecondary}"
-                                       Text="Max acceleration" />
-                        </StackPanel>
-                    </Grid>
-
-                    <!--  Master toggle  -->
-                    <StackPanel Grid.Column="5" VerticalAlignment="Center" Orientation="Horizontal">
-                        <TextBlock x:Name="ToggleLabel" Margin="0,0,12,0" VerticalAlignment="Center" Text="On" />
-                        <CheckBox x:Name="EnabledToggle" VerticalAlignment="Center" Checked="EnabledToggle_Changed"
-                                  Style="{StaticResource FluentToggle}"
-                                  Unchecked="EnabledToggle_Changed" />
-                    </StackPanel>
-                </Grid>
-
-                <!--  ============ Cards ============  -->
-                <Grid Grid.Row="2">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="16" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <!--  LEFT: scroll feel, general, excluded apps  -->
-                    <StackPanel x:Name="LeftColumn" Grid.Column="0">
-                        <!--  Scroll feel  -->
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <StackPanel Style="{StaticResource CardHeader}">
-                                    <TextBlock Style="{StaticResource CardTitle}"
-                                               Text="Scroll feel" />
-                                    <TextBlock Margin="0,4,0,0"
-                                               Style="{StaticResource Caption}"
-                                               Text="Tune how far and how smoothly each scroll travels." />
-                                </StackPanel>
-                                <Border Style="{StaticResource Divider}" />
-
-                                <Grid Style="{StaticResource Row}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="36" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Style="{StaticResource Glyph}"
-                                               Text="&#xE945;" />
-                                    <StackPanel Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Text="Preset" />
-                                        <TextBlock Style="{StaticResource Caption}"
-                                                   Text="Quick picks" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal">
-                                        <Button x:Name="SnappyBtn" MinWidth="64" Padding="10,0" Click="Preset_Click" Content="Snappy"
-                                                Style="{StaticResource FluentButton}"
-                                                Tag="140,1.2" />
-                                        <Button x:Name="BalancedBtn" MinWidth="64" Margin="4,0,0,0" Padding="10,0" Click="Preset_Click" Content="Balanced"
-                                                Style="{StaticResource FluentButton}"
-                                                Tag="250,1.5" />
-                                        <Button x:Name="ButteryBtn" MinWidth="64" Margin="4,0,0,0" Padding="10,0" Click="Preset_Click" Content="Buttery"
-                                                Style="{StaticResource FluentButton}"
-                                                Tag="420,1.8" />
-                                        <Button x:Name="CustomBtn" MinWidth="64" Margin="4,0,0,0" Padding="10,0" Click="Custom_Click" Content="Custom"
-                                                Style="{StaticResource FluentButton}"
-                                                ToolTip="Your own slider settings" />
-                                    </StackPanel>
-                                </Grid>
-                                <Border Style="{StaticResource Divider}" />
-
-                                <Grid Style="{StaticResource Row}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="36" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="150" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Style="{StaticResource Glyph}"
-                                               Text="&#xE916;" />
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock Text="Glide smoothness" />
-                                        <TextBlock Style="{StaticResource Caption}"
-                                                   Text="Longer feels more buttery" />
-                                    </StackPanel>
-                                    <TextBlock x:Name="GlideValue" Grid.Column="2" Margin="12,0" VerticalAlignment="Center"
-                                               Foreground="{DynamicResource TextSecondary}"
-                                               Text="250 ms" />
-                                    <Slider x:Name="GlideSlider" Grid.Column="3" Maximum="600" Minimum="80"
-                                            Style="{StaticResource FluentSlider}"
-                                            ValueChanged="Slider_ValueChanged" />
-                                </Grid>
-                                <Border Style="{StaticResource Divider}" />
-
-                                <Grid Style="{StaticResource Row}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="36" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="150" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Style="{StaticResource Glyph}"
-                                               Text="&#xE8CB;" />
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock Text="Scroll distance" />
-                                        <TextBlock Style="{StaticResource Caption}"
-                                                   Text="How far each notch moves" />
-                                    </StackPanel>
-                                    <TextBlock x:Name="DistanceValue" Grid.Column="2" Margin="12,0" VerticalAlignment="Center"
-                                               Foreground="{DynamicResource TextSecondary}"
-                                               Text="1.5x" />
-                                    <Slider x:Name="DistanceSlider" Grid.Column="3" Maximum="40" Minimum="5"
-                                            Style="{StaticResource FluentSlider}"
-                                            ValueChanged="Slider_ValueChanged" />
-                                </Grid>
-                                <Border Style="{StaticResource Divider}" />
-
-                                <Grid Style="{StaticResource Row}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="36" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="150" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Style="{StaticResource Glyph}"
-                                               Text="&#xEC4A;" />
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                        <TextBlock Text="Max acceleration" />
-                                        <TextBlock Style="{StaticResource Caption}"
-                                                   Text="Speed-up when flicking fast" />
-                                    </StackPanel>
-                                    <TextBlock x:Name="AccelValue" Grid.Column="2" Margin="12,0" VerticalAlignment="Center"
-                                               Foreground="{DynamicResource TextSecondary}"
-                                               Text="3.0x" />
-                                    <Slider x:Name="AccelSlider" Grid.Column="3" Maximum="60" Minimum="10"
-                                            Style="{StaticResource FluentSlider}"
-                                            ValueChanged="Slider_ValueChanged" />
-                                </Grid>
+                    <!--  ==================== HOME ====================  -->
+                    <StackPanel x:Name="HomePage" MaxWidth="1040" HorizontalAlignment="Stretch">
+                        <!--  Hero: device-style artwork, status and the current feel  -->
+                        <Grid x:Name="Hero" Margin="0,0,0,24">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <Border Width="172" Height="104" Padding="0" CornerRadius="8" BorderBrush="#141414" BorderThickness="4">
+                                    <Border CornerRadius="4"
+                                            Background="{StaticResource BloomBrush}">
+                                        <Path Width="16" Height="25"
+                                              Data="{StaticResource ScrollArrows}"
+                                              Stretch="Uniform" Stroke="White" StrokeEndLineCap="Round" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeThickness="2.2" />
+                                    </Border>
+                                </Border>
+                                <Rectangle Width="26" Height="9" Fill="{DynamicResource BezelStand}" />
+                                <Rectangle Width="68" Height="4" RadiusX="2" RadiusY="2" Fill="{DynamicResource BezelStand}" />
                             </StackPanel>
-                        </Border>
-
-                        <!--  General: shortcut, theme, accent  -->
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <Grid MinHeight="68"
-                                      Style="{StaticResource Row}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="36" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Style="{StaticResource Glyph}"
-                                               Text="&#xE765;" />
-                                    <StackPanel Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Text="Toggle shortcut" />
-                                        <TextBlock Style="{StaticResource Caption}"
-                                                   Text="Turns smoothing on or off from anywhere" />
-                                    </StackPanel>
-                                    <StackPanel x:Name="HotkeyKeys" Grid.Column="2" Margin="0,0,8,0" VerticalAlignment="Center" Orientation="Horizontal" />
-                                    <StackPanel Grid.Column="3" VerticalAlignment="Center" Orientation="Horizontal">
-                                        <Button x:Name="EditHotkeyBtn" Click="EditHotkey_Click" Content="&#xE70F;"
-                                                Style="{StaticResource IconButton}"
-                                                ToolTip="Change shortcut" />
-                                        <Button x:Name="ResetHotkeyBtn" Margin="4,0,0,0" Click="ResetHotkey_Click" Content="&#xE777;"
-                                                Style="{StaticResource IconButton}"
-                                                ToolTip="Reset to Ctrl + Alt + S" />
-                                    </StackPanel>
-                                </Grid>
-                                <TextBlock x:Name="HotkeyMessage" Margin="56,-8,20,14"
-                                           Style="{StaticResource Caption}"
-                                           Visibility="Collapsed" />
-                                <Border Style="{StaticResource Divider}" />
-
-                                <Grid Style="{StaticResource Row}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="36" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Style="{StaticResource Glyph}"
-                                               Text="&#xE706;" />
-                                    <StackPanel Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Text="App theme" />
-                                        <TextBlock Style="{StaticResource Caption}"
-                                                   Text="Light, dark, or match Windows" />
-                                    </StackPanel>
-                                    <ComboBox x:Name="ThemeCombo" Grid.Column="2" Width="170" VerticalAlignment="Center" SelectionChanged="ThemeCombo_SelectionChanged"
-                                              Style="{StaticResource FluentCombo}">
-                                        <ComboBoxItem Content="Use system setting" Tag="System" />
-                                        <ComboBoxItem Content="Light" Tag="Light" />
-                                        <ComboBoxItem Content="Dark" Tag="Dark" />
-                                    </ComboBox>
-                                </Grid>
-                                <Border Style="{StaticResource Divider}" />
-
-                                <Grid Style="{StaticResource Row}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="36" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Style="{StaticResource Glyph}"
-                                               Text="&#xE790;" />
-                                    <StackPanel Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Text="Use my Windows accent color" />
-                                        <TextBlock Style="{StaticResource Caption}"
-                                                   Text="Off uses Windows blue" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal">
-                                        <TextBlock x:Name="AccentLabel" Margin="0,0,12,0" VerticalAlignment="Center" Text="On" />
-                                        <CheckBox x:Name="AccentToggle" VerticalAlignment="Center" Checked="AccentToggle_Changed"
-                                                  Style="{StaticResource FluentToggle}"
-                                                  Unchecked="AccentToggle_Changed" />
-                                    </StackPanel>
-                                </Grid>
-                            </StackPanel>
-                        </Border>
-
-                        <!--  Excluded apps  -->
-                        <Border Margin="0"
-                                Style="{StaticResource Card}">
-                            <StackPanel>
-                                <StackPanel Style="{StaticResource CardHeader}">
-                                    <TextBlock Style="{StaticResource CardTitle}"
-                                               Text="Excluded apps" />
-                                    <TextBlock Margin="0,4,0,0"
-                                               Style="{StaticResource Caption}"
-                                               Text="Smoothing is skipped in these apps and games." />
+                            <StackPanel Grid.Column="1" Margin="24,0,16,0" VerticalAlignment="Center">
+                                <TextBlock FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="20" FontWeight="SemiBold" Text="ScrollSmooth" />
+                                <StackPanel Margin="0,4,0,0" Orientation="Horizontal">
+                                    <Ellipse x:Name="HeroStatusDot" Width="6" Height="6" Margin="0,1,6,0" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="HeroStatusText" FontSize="12"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               Text="Active" />
                                 </StackPanel>
-                                <StackPanel Margin="20,0,20,20">
-                                    <Grid Height="88" Margin="0,0,0,10">
-                                        <ListBox x:Name="ExcludedList"
-                                                 Style="{StaticResource FluentList}" />
-                                        <TextBlock x:Name="ExcludedEmpty" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12"
-                                                   Foreground="{DynamicResource TextTertiary}"
-                                                   IsHitTestVisible="False" Text="No excluded apps yet" />
-                                    </Grid>
+                                <TextBlock x:Name="HeroHotkey" Margin="0,2,0,0" FontSize="12"
+                                           Foreground="{DynamicResource TextSecondary}"
+                                           Text="Ctrl + Alt + S to toggle" />
+                            </StackPanel>
+                            <StackPanel x:Name="HeroTiles" Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal">
+                                <Button Click="GoFeel_Click"
+                                        Style="{StaticResource HeroTile}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="8" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="8" />
-                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBox x:Name="ExcludedInput" KeyDown="ExcludedInput_KeyDown"
-                                                 Style="{StaticResource FluentBox}"
-                                                 Tag="App name, e.g. chrome" />
-                                        <Button Grid.Column="2" MinWidth="72" Click="Add_Click" Content="Add"
-                                                Style="{StaticResource AccentButton}" />
-                                        <Button Grid.Column="4" MinWidth="88" Click="Remove_Click" Content="Remove"
-                                                Style="{StaticResource FluentButton}" />
+                                        <TextBlock Margin="0,0,12,0" FontSize="20"
+                                                   Foreground="{DynamicResource AccentText}"
+                                                   Style="{StaticResource Glyph}"
+                                                   Text="&#xE916;" />
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock x:Name="HeroGlide" FontWeight="SemiBold" Text="250 ms" />
+                                            <TextBlock FontSize="12"
+                                                       Foreground="{DynamicResource TextSecondary}"
+                                                       Text="Glide smoothness" />
+                                        </StackPanel>
                                     </Grid>
-                                </StackPanel>
+                                </Button>
+                                <Button Margin="8,0,0,0" Click="GoFeel_Click"
+                                        Style="{StaticResource HeroTile}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Margin="0,0,12,0" FontSize="20"
+                                                   Foreground="{DynamicResource AccentText}"
+                                                   Style="{StaticResource Glyph}"
+                                                   Text="&#xE8CB;" />
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock x:Name="HeroDistance" FontWeight="SemiBold" Text="1.5x" />
+                                            <TextBlock FontSize="12"
+                                                       Foreground="{DynamicResource TextSecondary}"
+                                                       Text="Scroll distance" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                                <Button Margin="8,0,0,0" Click="GoFeel_Click"
+                                        Style="{StaticResource HeroTile}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Margin="0,0,12,0" FontSize="20"
+                                                   Foreground="{DynamicResource AccentText}"
+                                                   Style="{StaticResource Glyph}"
+                                                   Text="&#xEC4A;" />
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock x:Name="HeroAccel" FontWeight="SemiBold" Text="3.0x" />
+                                            <TextBlock FontSize="12"
+                                                       Foreground="{DynamicResource TextSecondary}"
+                                                       Text="Max acceleration" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
                             </StackPanel>
-                        </Border>
+                        </Grid>
+
+                        <local:SettingsCard x:Name="MasterCard" Description="Glides every mouse wheel scroll, in every app" Glyph="&#xE962;" Header="Smooth scrolling">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="ToggleLabel" Margin="0,0,12,0" VerticalAlignment="Center" Text="On" />
+                                <CheckBox x:Name="EnabledToggle" VerticalAlignment="Center" Checked="EnabledToggle_Changed"
+                                          Style="{StaticResource FluentToggle}"
+                                          Unchecked="EnabledToggle_Changed" />
+                            </StackPanel>
+                        </local:SettingsCard>
+
+                        <!--  Tiles  -->
+                        <Grid x:Name="HomeTiles" Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="12" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <!--  Quick feel  -->
+                            <Border Style="{StaticResource Tile}">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Margin="0,0,12,0"
+                                                   Foreground="{DynamicResource AccentText}"
+                                                   Style="{StaticResource Glyph}"
+                                                   Text="&#xE945;" />
+                                        <TextBlock Style="{StaticResource TileTitle}"
+                                                   Text="Scroll feel" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="1" Margin="0,14,0,14">
+                                        <TextBlock Margin="0,0,0,10"
+                                                   Style="{StaticResource Caption}"
+                                                   Text="Pick a preset, or fine-tune every detail." />
+                                        <Border Padding="2" CornerRadius="6"
+                                                Background="{DynamicResource ControlFill}"
+                                                BorderBrush="{DynamicResource ControlStroke}"
+                                                BorderThickness="1">
+                                            <UniformGrid Rows="1">
+                                                <ToggleButton Click="Preset_Click" Content="Snappy"
+                                                              Style="{StaticResource Segment}"
+                                                              Tag="140,1.2" />
+                                                <ToggleButton Click="Preset_Click" Content="Balanced"
+                                                              Style="{StaticResource Segment}"
+                                                              Tag="250,1.5" />
+                                                <ToggleButton Click="Preset_Click" Content="Buttery"
+                                                              Style="{StaticResource Segment}"
+                                                              Tag="420,1.8" />
+                                                <ToggleButton Click="Custom_Click" Content="Custom"
+                                                              Style="{StaticResource Segment}"
+                                                              Tag="custom" />
+                                            </UniformGrid>
+                                        </Border>
+                                    </StackPanel>
+                                    <Button Grid.Row="2" Click="GoFeel_Click" Content="Fine-tune scroll feel"
+                                            Style="{StaticResource LinkButton}" />
+                                </Grid>
+                            </Border>
+
+                            <!--  Appearance  -->
+                            <Border Grid.Column="2"
+                                    Style="{StaticResource Tile}">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Margin="0,0,12,0"
+                                                   Foreground="{DynamicResource AccentText}"
+                                                   Style="{StaticResource Glyph}"
+                                                   Text="&#xE771;" />
+                                        <TextBlock Style="{StaticResource TileTitle}"
+                                                   Text="Appearance" />
+                                    </StackPanel>
+                                    <UniformGrid Grid.Row="1" Margin="-3,10,-3,8" Rows="1">
+                                        <RadioButton Width="Auto" Margin="0,0,4,0" Checked="ThemeTile_Checked" Content="System" FontSize="12" GroupName="HomeTheme"
+                                                     Style="{StaticResource ThemeTile}"
+                                                     Tag="System" />
+                                        <RadioButton Width="Auto" Margin="2,0" Checked="ThemeTile_Checked" Content="Light" FontSize="12" GroupName="HomeTheme"
+                                                     Style="{StaticResource ThemeTile}"
+                                                     Tag="Light" />
+                                        <RadioButton Width="Auto" Margin="4,0,0,0" Checked="ThemeTile_Checked" Content="Dark" FontSize="12" GroupName="HomeTheme"
+                                                     Style="{StaticResource ThemeTile}"
+                                                     Tag="Dark" />
+                                    </UniformGrid>
+                                    <Button Grid.Row="2" Click="GoPersonalize_Click" Content="Colors and theme"
+                                            Style="{StaticResource LinkButton}" />
+                                </Grid>
+                            </Border>
+
+                            <!--  Shortcut  -->
+                            <Border Grid.Row="2"
+                                    Style="{StaticResource Tile}">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Margin="0,0,12,0"
+                                                   Foreground="{DynamicResource AccentText}"
+                                                   Style="{StaticResource Glyph}"
+                                                   Text="&#xE765;" />
+                                        <TextBlock Style="{StaticResource TileTitle}"
+                                                   Text="Toggle shortcut" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="1" Margin="0,14,0,14">
+                                        <StackPanel x:Name="HomeKeys" Margin="-4,0,0,10" Orientation="Horizontal" />
+                                        <TextBlock Style="{StaticResource Caption}"
+                                                   Text="Press it anywhere, even in games, to pause or resume smoothing." />
+                                    </StackPanel>
+                                    <Button Grid.Row="2" Click="GoShortcut_Click" Content="Change shortcut"
+                                            Style="{StaticResource LinkButton}" />
+                                </Grid>
+                            </Border>
+
+                            <!--  Excluded apps  -->
+                            <Border Grid.Row="2" Grid.Column="2"
+                                    Style="{StaticResource Tile}">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Margin="0,0,12,0"
+                                                   Foreground="{DynamicResource AccentText}"
+                                                   Style="{StaticResource Glyph}"
+                                                   Text="&#xE71D;" />
+                                        <TextBlock Style="{StaticResource TileTitle}"
+                                                   Text="Excluded apps" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="1" Margin="0,14,0,14">
+                                        <TextBlock x:Name="HomeAppsSummary" Margin="0,0,0,10"
+                                                   Style="{StaticResource Caption}" />
+                                        <WrapPanel x:Name="HomeAppsChips" />
+                                    </StackPanel>
+                                    <Button Grid.Row="2" Click="GoApps_Click" Content="Manage excluded apps"
+                                            Style="{StaticResource LinkButton}" />
+                                </Grid>
+                            </Border>
+                        </Grid>
                     </StackPanel>
 
-                    <!--  RIGHT: live test + glide curve  -->
-                    <StackPanel x:Name="RightColumn" Grid.Column="2">
-                        <!--  Live test  -->
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <StackPanel Style="{StaticResource CardHeader}">
-                                    <TextBlock Style="{StaticResource CardTitle}"
-                                               Text="Live test" />
-                                    <TextBlock Margin="0,4,0,0"
-                                               Style="{StaticResource Caption}"
-                                               Text="Scroll here and adjust the settings to feel each change." />
+                    <!--  ==================== SCROLL FEEL ====================  -->
+                    <Grid x:Name="FeelPage" MaxWidth="1240" SizeChanged="FeelPage_SizeChanged" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition x:Name="FeelRightCol" Width="360" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel x:Name="FeelLeft">
+                            <TextBlock Margin="1,0,0,8"
+                                       Style="{StaticResource SectionHeader}"
+                                       Text="Presets" />
+                            <UniformGrid x:Name="PresetGrid" Columns="4">
+                                <ToggleButton Margin="0,0,4,0" Click="Preset_Click"
+                                              Style="{StaticResource PresetTile}"
+                                              Tag="140,1.2">
+                                    <StackPanel>
+                                        <Canvas Height="34" Margin="0,2,22,10" Tag="spark" />
+                                        <TextBlock FontWeight="SemiBold" Text="Snappy" />
+                                        <TextBlock FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondary}"
+                                                   Text="140 ms · 1.2x" />
+                                    </StackPanel>
+                                </ToggleButton>
+                                <ToggleButton Margin="2,0" Click="Preset_Click"
+                                              Style="{StaticResource PresetTile}"
+                                              Tag="250,1.5">
+                                    <StackPanel>
+                                        <Canvas Height="34" Margin="0,2,22,10" Tag="spark" />
+                                        <TextBlock FontWeight="SemiBold" Text="Balanced" />
+                                        <TextBlock FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondary}"
+                                                   Text="250 ms · 1.5x" />
+                                    </StackPanel>
+                                </ToggleButton>
+                                <ToggleButton Margin="2,0" Click="Preset_Click"
+                                              Style="{StaticResource PresetTile}"
+                                              Tag="420,1.8">
+                                    <StackPanel>
+                                        <Canvas Height="34" Margin="0,2,22,10" Tag="spark" />
+                                        <TextBlock FontWeight="SemiBold" Text="Buttery" />
+                                        <TextBlock FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondary}"
+                                                   Text="420 ms · 1.8x" />
+                                    </StackPanel>
+                                </ToggleButton>
+                                <ToggleButton x:Name="CustomTile" Margin="4,0,0,0" Click="Custom_Click"
+                                              Style="{StaticResource PresetTile}"
+                                              Tag="custom">
+                                    <StackPanel>
+                                        <Canvas Height="34" Margin="0,2,22,10" Tag="spark" />
+                                        <TextBlock FontWeight="SemiBold" Text="Custom" />
+                                        <TextBlock x:Name="CustomTileValues" FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondary}"
+                                                   Text="Move a slider" />
+                                    </StackPanel>
+                                </ToggleButton>
+                            </UniformGrid>
+
+                            <TextBlock Style="{StaticResource SectionHeader}" Text="Fine-tune" />
+                            <local:SettingsCard x:Name="GlideCard" Description="How long each scroll keeps gliding. Longer feels more buttery." Glyph="&#xE916;" Header="Glide smoothness">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="GlideValue" MinWidth="52" Margin="0,0,12,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               Text="250 ms" TextAlignment="Right" />
+                                    <Slider x:Name="GlideSlider" Width="170" Maximum="600" Minimum="80"
+                                            Style="{StaticResource FluentSlider}"
+                                            ValueChanged="Slider_ValueChanged" />
                                 </StackPanel>
-                                <Border Margin="20,0,20,20" Padding="8,0" CornerRadius="4"
+                            </local:SettingsCard>
+                            <local:SettingsCard x:Name="DistanceCard" Description="How far each notch of the wheel moves the page" Glyph="&#xE8CB;" Header="Scroll distance">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="DistanceValue" MinWidth="52" Margin="0,0,12,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               Text="1.5x" TextAlignment="Right" />
+                                    <Slider x:Name="DistanceSlider" Width="170" Maximum="40" Minimum="5"
+                                            Style="{StaticResource FluentSlider}"
+                                            ValueChanged="Slider_ValueChanged" />
+                                </StackPanel>
+                            </local:SettingsCard>
+                            <local:SettingsCard x:Name="AccelCard" Description="Extra speed when you flick the wheel quickly" Glyph="&#xEC4A;" Header="Max acceleration">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="AccelValue" MinWidth="52" Margin="0,0,12,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextSecondary}"
+                                               Text="3.0x" TextAlignment="Right" />
+                                    <Slider x:Name="AccelSlider" Width="170" Maximum="60" Minimum="10"
+                                            Style="{StaticResource FluentSlider}"
+                                            ValueChanged="Slider_ValueChanged" />
+                                </StackPanel>
+                            </local:SettingsCard>
+                            <local:SettingsExpander x:Name="CurveExpander" Glyph="&#xE9D2;" Header="Glide curve" IsExpanded="True">
+                                <local:SettingsExpander.HeaderContent>
+                                    <ComboBox x:Name="CurveCombo" Width="160" SelectionChanged="CurveCombo_SelectionChanged"
+                                              Style="{StaticResource FluentCombo}">
+                                        <ComboBoxItem Content="Natural" Tag="Spring" />
+                                        <ComboBoxItem Content="Quick start" Tag="EaseOut" />
+                                        <ComboBoxItem Content="Steady" Tag="Linear" />
+                                    </ComboBox>
+                                </local:SettingsExpander.HeaderContent>
+                                <Canvas x:Name="CurveCanvas" Height="150" Margin="58,16,24,14" ClipToBounds="False" SizeChanged="CurveCanvas_SizeChanged" />
+                            </local:SettingsExpander>
+                        </StackPanel>
+
+                        <!--  Live test  -->
+                        <Border x:Name="TestCard" Grid.Column="2" Height="{Binding ActualHeight, ElementName=FeelLeft}" VerticalAlignment="Top" Padding="0"
+                                Style="{StaticResource Tile}">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <StackPanel Margin="20,18,20,14">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Margin="0,0,12,0"
+                                                   Foreground="{DynamicResource AccentText}"
+                                                   Style="{StaticResource Glyph}"
+                                                   Text="&#xE768;" />
+                                        <TextBlock Style="{StaticResource TileTitle}"
+                                                   Text="Live test" />
+                                    </StackPanel>
+                                    <TextBlock Margin="0,6,0,0"
+                                               Style="{StaticResource Caption}"
+                                               Text="Scroll here while you change settings to feel each one." />
+                                </StackPanel>
+                                <Border Grid.Row="1" Margin="16,0,16,16" Padding="8,0" CornerRadius="6"
                                         Background="{DynamicResource InsetBg}"
                                         BorderBrush="{DynamicResource InsetStroke}"
                                         BorderThickness="1">
-                                    <ScrollViewer x:Name="TestScroll" Height="394" CanContentScroll="False" HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="TestScroll_Wheel" VerticalScrollBarVisibility="Hidden">
+                                    <ScrollViewer x:Name="TestScroll" MinHeight="300" CanContentScroll="False" HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="TestScroll_Wheel" VerticalScrollBarVisibility="Hidden">
                                         <ScrollViewer.OpacityMask>
                                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                                 <GradientStop Offset="0" Color="Transparent" />
@@ -1033,49 +1805,204 @@
                                         <StackPanel x:Name="TestPanel" Margin="0,12" />
                                     </ScrollViewer>
                                 </Border>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!--  ==================== SHORTCUT ====================  -->
+                    <StackPanel x:Name="ShortcutPage" MaxWidth="1040" Visibility="Collapsed">
+                        <local:SettingsCard x:Name="HotkeyCard" Description="Turns smoothing on or off from anywhere, even inside games" Glyph="&#xE765;" Header="Toggle smooth scrolling">
+                            <StackPanel Orientation="Horizontal">
+                                <StackPanel x:Name="HotkeyKeys" Margin="0,0,8,0" VerticalAlignment="Center" Orientation="Horizontal" />
+                                <Button x:Name="EditHotkeyBtn" Click="EditHotkey_Click" Content="&#xE70F;"
+                                        Style="{StaticResource IconButton}"
+                                        ToolTip="Change shortcut" />
+                                <Button x:Name="ResetHotkeyBtn" Margin="4,0,0,0" Click="ResetHotkey_Click" Content="&#xE777;"
+                                        Style="{StaticResource IconButton}"
+                                        ToolTip="Reset to Ctrl + Alt + S" />
                             </StackPanel>
+                        </local:SettingsCard>
+                        <Border x:Name="HotkeyInfo"
+                                Style="{StaticResource InfoBar}"
+                                Visibility="Collapsed">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid Width="16" Height="16" Margin="0,1,14,0" VerticalAlignment="Top">
+                                    <Ellipse x:Name="HotkeyInfoDot" />
+                                    <TextBlock x:Name="HotkeyInfoGlyph" HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="Segoe UI" FontSize="11" FontWeight="Bold"
+                                               Foreground="{DynamicResource OnAccent}"
+                                               Text="i" />
+                                </Grid>
+                                <TextBlock x:Name="HotkeyMessage" Grid.Column="1" TextWrapping="Wrap" />
+                            </Grid>
                         </Border>
 
-                        <!--  Glide curve  -->
-                        <Border Margin="0"
-                                Style="{StaticResource Card}">
-                            <StackPanel>
-                                <StackPanel Style="{StaticResource CardHeader}">
-                                    <TextBlock Style="{StaticResource CardTitle}"
-                                               Text="Glide curve" />
-                                    <TextBlock Margin="0,4,0,0"
-                                               Style="{StaticResource Caption}"
-                                               Text="How each wheel notch eases out over time." />
-                                </StackPanel>
-                                <Border Style="{StaticResource Divider}" />
-                                <Grid Style="{StaticResource Row}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="36" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Path Width="16" Height="16" HorizontalAlignment="Left" Data="M3,3 V21 H21 M6,18 C11,18 11,6 20,6" Stretch="Uniform"
-                                          Stroke="{DynamicResource TextPrimary}"
-                                          StrokeEndLineCap="Round" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeThickness="1.6" />
-                                    <StackPanel Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <TextBlock Text="Curve shape" />
-                                        <TextBlock x:Name="CurveDesc"
-                                                   Style="{StaticResource Caption}" />
-                                    </StackPanel>
-                                    <ComboBox x:Name="CurveCombo" Grid.Column="2" Width="170" VerticalAlignment="Center" SelectionChanged="CurveCombo_SelectionChanged"
-                                              Style="{StaticResource FluentCombo}">
-                                        <ComboBoxItem Content="Natural" Tag="Spring" />
-                                        <ComboBoxItem Content="Quick start" Tag="EaseOut" />
-                                        <ComboBoxItem Content="Steady" Tag="Linear" />
-                                    </ComboBox>
-                                </Grid>
-                                <Border Style="{StaticResource Divider}" />
-                                <Canvas x:Name="CurveCanvas" Height="138" Margin="20,14,20,14" ClipToBounds="False" SizeChanged="CurveCanvas_SizeChanged" />
+                        <TextBlock Style="{StaticResource SectionHeader}" Text="Good to know" />
+                        <local:SettingsCard Description="Hold Ctrl, Shift or Alt while scrolling and the app gets the normal wheel, so zooming and sideways scrolling work as usual." Glyph="&#xE8A3;" Header="Zoom and sideways scrolling still work" />
+                        <local:SettingsCard Click="GoApps_Click" Description="Exclude a game or app to turn smoothing off only there, and keep it everywhere else." Glyph="&#xE7FC;" Header="Turn it off for one app" IsClickable="True" />
+                    </StackPanel>
+
+                    <!--  ==================== EXCLUDED APPS ====================  -->
+                    <StackPanel x:Name="AppsPage" MaxWidth="1040" Visibility="Collapsed">
+                        <TextBlock Margin="1,0,0,16"
+                                   Style="{StaticResource Caption}"
+                                   Text="ScrollSmooth leaves the mouse wheel alone in these apps. Useful for games and apps that already scroll smoothly." />
+                        <local:SettingsCard x:Name="AddAppCard" Description="Type the program's name, like chrome or valorant" Glyph="&#xE710;" Header="Add an app">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBox x:Name="ExcludedInput" Width="200" KeyDown="ExcludedInput_KeyDown"
+                                         Style="{StaticResource FluentBox}"
+                                         Tag="App name" />
+                                <Button MinWidth="72" Margin="8,0,0,0" Click="Add_Click" Content="Add"
+                                        Style="{StaticResource AccentButton}" />
+                            </StackPanel>
+                        </local:SettingsCard>
+                        <local:SettingsCard x:Name="PickAppCard" Description="Pick a program that's running right now" Glyph="&#xE7C4;" Header="Choose from open apps">
+                            <Grid>
+                                <Button x:Name="RunningBtn" MinWidth="200" Click="RunningBtn_Click"
+                                        Style="{StaticResource FluentButton}">
+                                    <Grid Width="174">
+                                        <TextBlock Text="Choose an app" />
+                                        <TextBlock HorizontalAlignment="Right" FontSize="12"
+                                                   Foreground="{DynamicResource TextSecondary}"
+                                                   Style="{StaticResource Glyph}"
+                                                   Text="&#xE70D;" />
+                                    </Grid>
+                                </Button>
+                                <Popup x:Name="RunningPopup" MinWidth="280"
+                                       AllowsTransparency="True" HorizontalOffset="-8" Placement="Bottom"
+                                       PlacementTarget="{Binding ElementName=RunningBtn}"
+                                       PopupAnimation="Fade" StaysOpen="False">
+                                    <Border MaxHeight="380"
+                                            Style="{StaticResource PopupPanel}">
+                                        <ListBox x:Name="RunningList" PreviewMouseLeftButtonUp="RunningList_Click"
+                                                 Style="{StaticResource MenuList}" />
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                        </local:SettingsCard>
+
+                        <TextBlock x:Name="ExcludedHeader"
+                                   Style="{StaticResource SectionHeader}"
+                                   Text="Excluded apps" />
+                        <StackPanel x:Name="ExcludedPanel" />
+                        <Border x:Name="ExcludedEmpty" Padding="24,28"
+                                Style="{StaticResource Tile}">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock HorizontalAlignment="Center" FontSize="32"
+                                           Foreground="{DynamicResource TextTertiary}"
+                                           Style="{StaticResource Glyph}"
+                                           Text="&#xE71D;" />
+                                <TextBlock Margin="0,12,0,2" HorizontalAlignment="Center" FontWeight="SemiBold" Text="No excluded apps yet" />
+                                <TextBlock HorizontalAlignment="Center"
+                                           Style="{StaticResource Caption}"
+                                           Text="Smoothing is on in every app." />
                             </StackPanel>
                         </Border>
                     </StackPanel>
+
+                    <!--  ==================== PERSONALIZATION ====================  -->
+                    <StackPanel x:Name="PersonalizePage" MaxWidth="1040" Visibility="Collapsed">
+                        <Border x:Name="ThemeCard" Padding="16,16,16,18"
+                                Style="{StaticResource Tile}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Width="20" Margin="4,0,20,0" FontSize="18" TextAlignment="Center"
+                                               Style="{StaticResource Glyph}"
+                                               Text="&#xE706;" />
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="App mode" />
+                                        <TextBlock Style="{StaticResource Caption}" Text="Choose light or dark, or follow your Windows setting" />
+                                    </StackPanel>
+                                </Grid>
+                                <WrapPanel Margin="40,16,0,0">
+                                    <RadioButton Margin="0,0,12,0" Checked="ThemeTile_Checked" Content="Use system setting" GroupName="PageTheme"
+                                                 Style="{StaticResource ThemeTile}"
+                                                 Tag="System" />
+                                    <RadioButton Margin="0,0,12,0" Checked="ThemeTile_Checked" Content="Light" GroupName="PageTheme"
+                                                 Style="{StaticResource ThemeTile}"
+                                                 Tag="Light" />
+                                    <RadioButton Checked="ThemeTile_Checked" Content="Dark" GroupName="PageTheme"
+                                                 Style="{StaticResource ThemeTile}"
+                                                 Tag="Dark" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <local:SettingsExpander x:Name="AccentExpander" Margin="0,4,0,4" Description="Used for toggles, sliders, highlights and the glide curve" Glyph="&#xE790;" Header="Accent color" IsExpanded="True">
+                            <local:SettingsExpander.HeaderContent>
+                                <ComboBox x:Name="AccentModeCombo" Width="160" SelectionChanged="AccentModeCombo_SelectionChanged"
+                                          Style="{StaticResource FluentCombo}">
+                                    <ComboBoxItem Content="Automatic" Tag="System" />
+                                    <ComboBoxItem Content="Manual" Tag="Manual" />
+                                </ComboBox>
+                            </local:SettingsExpander.HeaderContent>
+                            <StackPanel Margin="58,14,16,16">
+                                <TextBlock x:Name="AccentHint" Margin="0,0,0,12"
+                                           Style="{StaticResource Caption}" />
+                                <TextBlock Margin="0,0,0,8" Text="Windows colors" />
+                                <WrapPanel x:Name="SwatchPanel" Width="384" HorizontalAlignment="Left" />
+                            </StackPanel>
+                        </local:SettingsExpander>
+                    </StackPanel>
+
+                    <!--  ==================== ABOUT ====================  -->
+                    <StackPanel x:Name="AboutPage" MaxWidth="1040" Visibility="Collapsed">
+                        <Border x:Name="AboutHero" Padding="20"
+                                Style="{StaticResource Tile}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Width="64" Height="64"
+                                        Style="{StaticResource AppTile}">
+                                    <Path Width="16" Height="24"
+                                          Data="{StaticResource ScrollArrows}"
+                                          Stretch="Uniform" Stroke="White" StrokeEndLineCap="Round" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeThickness="2.2" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="20" FontWeight="SemiBold" Text="ScrollSmooth" />
+                                        <Border x:Name="AboutBadge" Margin="10,2,0,0" Padding="7,1,7,2" VerticalAlignment="Center" CornerRadius="4"
+                                                Background="{DynamicResource AccentSubtle}"
+                                                Visibility="Collapsed">
+                                            <TextBlock FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource AccentText}"
+                                                       Text="Preview build" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock x:Name="VersionText" Margin="0,2,0,0"
+                                               Style="{StaticResource Caption}"
+                                               Text="Version 1.0" />
+                                    <TextBlock Margin="0,2,0,0"
+                                               Style="{StaticResource Caption}"
+                                               Text="Smooth, glide-style mouse wheel scrolling for every app." />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Style="{StaticResource SectionHeader}" Text="Startup" />
+                        <local:SettingsCard x:Name="StartupCard" Description="Open ScrollSmooth in the tray when you sign in" Glyph="&#xE7E8;" Header="Start with Windows">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="StartupLabel" Margin="0,0,12,0" VerticalAlignment="Center" Text="On" />
+                                <CheckBox x:Name="StartupToggle" VerticalAlignment="Center" Checked="StartupToggle_Changed"
+                                          Style="{StaticResource FluentToggle}"
+                                          Unchecked="StartupToggle_Changed" />
+                            </StackPanel>
+                        </local:SettingsCard>
+
+                        <TextBlock Style="{StaticResource SectionHeader}" Text="Related settings" />
+                        <local:SettingsCard x:Name="SettingsFileCard" ActionGlyph="&#xE8A7;" Click="OpenSettingsFile_Click" Glyph="&#xE70F;" Header="Edit settings file" IsClickable="True" />
+                        <local:SettingsCard x:Name="MouseCard" ActionGlyph="&#xE8A7;" Click="OpenMouseSettings_Click" Description="Wheel lines per notch and other Windows mouse options" Glyph="&#xE962;" Header="Mouse settings" IsClickable="True" />
+                    </StackPanel>
                 </Grid>
-            </Grid>
-        </ScrollViewer>
+            </ScrollViewer>
+        </Grid>
     </Grid>
 </Window>
