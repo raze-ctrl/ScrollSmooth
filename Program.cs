@@ -18,6 +18,8 @@ public class Settings
     public double GlideMs { get; set; } = 250;         // roughly how long a glide lasts (higher = buttery)
     public double MaxAcceleration { get; set; } = 3;   // 1 = no acceleration
     public int AccelWindowMs { get; set; } = 120;      // spinning faster than 1 notch per this many ms speeds up
+    public double? CustomGlideMs { get; set; }         // last glide/distance set with the sliders
+    public double? CustomDistance { get; set; }        // (not a preset), restored by the Custom button
     public string Curve { get; set; } = "Spring";      // glide curve: "Spring", "EaseOut" or "Linear"
     public string Theme { get; set; } = "System";      // "System", "Light" or "Dark"
     public bool UseSystemAccent { get; set; } = true;  // false = always Windows blue
@@ -101,7 +103,6 @@ static class Native
     [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr handle);
     [DllImport("kernel32.dll")] public static extern IntPtr GetModuleHandle(string? name);
     [DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint ms);
-    [DllImport("dwmapi.dll")] public static extern int DwmFlush(); // blocks until the next display refresh
 }
 
 // ---------- Hotkey naming ----------
@@ -396,26 +397,12 @@ static class Engine
     public static void Run()
     {
         Native.timeBeginPeriod(1);
-        var sw = Stopwatch.StartNew();
-        double prev = 0;
-        bool wasIdle = true;
         while (true)
         {
             wake.Wait();
-            if (wasIdle)
-            { prev = sw.Elapsed.TotalSeconds; wasIdle = false; }
 
-            Native.DwmFlush(); // one update per display refresh keeps motion even
-            double now = sw.Elapsed.TotalSeconds;
-            double dt = now - prev;
-            if (dt < 0.002) // DwmFlush returned early; don't spin
-            {
-                Thread.Sleep(1);
-                now = sw.Elapsed.TotalSeconds;
-                dt = now - prev;
-            }
-            prev = now;
-            dt = Math.Min(dt, 0.05);
+            // One step per frame of the monitor under the cursor, sent mid-frame (see FramePacer).
+            double dt = Math.Min(FramePacer.WaitForFrame(), 0.05);
 
             int send;
             lock (L)
@@ -458,7 +445,6 @@ static class Engine
                     send = (int)Math.Round(carry);
                     carry = 0;
                     wake.Reset();
-                    wasIdle = true;
                 }
                 else
                 {

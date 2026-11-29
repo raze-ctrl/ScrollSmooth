@@ -798,18 +798,21 @@
                                     <StackPanel Grid.Column="1" Margin="0,0,12,0" VerticalAlignment="Center">
                                         <TextBlock Text="Preset" />
                                         <TextBlock Style="{StaticResource Caption}"
-                                                   Text="Starting points" />
+                                                   Text="Quick picks" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal">
-                                        <Button x:Name="SnappyBtn" Width="80" Click="Preset_Click" Content="Snappy"
+                                        <Button x:Name="SnappyBtn" MinWidth="64" Padding="10,0" Click="Preset_Click" Content="Snappy"
                                                 Style="{StaticResource FluentButton}"
                                                 Tag="140,1.2" />
-                                        <Button x:Name="BalancedBtn" Width="80" Margin="6,0" Click="Preset_Click" Content="Balanced"
+                                        <Button x:Name="BalancedBtn" MinWidth="64" Margin="4,0,0,0" Padding="10,0" Click="Preset_Click" Content="Balanced"
                                                 Style="{StaticResource FluentButton}"
                                                 Tag="250,1.5" />
-                                        <Button x:Name="ButteryBtn" Width="80" Click="Preset_Click" Content="Buttery"
+                                        <Button x:Name="ButteryBtn" MinWidth="64" Margin="4,0,0,0" Padding="10,0" Click="Preset_Click" Content="Buttery"
                                                 Style="{StaticResource FluentButton}"
                                                 Tag="420,1.8" />
+                                        <Button x:Name="CustomBtn" MinWidth="64" Margin="4,0,0,0" Padding="10,0" Click="Custom_Click" Content="Custom"
+                                                Style="{StaticResource FluentButton}"
+                                                ToolTip="Your own slider settings" />
                                     </StackPanel>
                                 </Grid>
                                 <Border Style="{StaticResource Divider}" />

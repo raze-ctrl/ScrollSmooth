@@ -319,6 +319,7 @@ public partial class SettingsWindow : Window
         DistanceSlider.Value = Math.Clamp(Engine.S.Distance * 10, DistanceSlider.Minimum, DistanceSlider.Maximum);
         AccelSlider.Value = Math.Clamp(Engine.S.MaxAcceleration * 10, AccelSlider.Minimum, AccelSlider.Maximum);
         UpdateFeelText();
+        RememberCustom(); // e.g. values typed into settings.json
         UpdatePresetHighlights();
 
         CurveCombo.SelectedItem = FindItem(CurveCombo, Engine.S.Curve);
@@ -343,20 +344,60 @@ public partial class SettingsWindow : Window
     static object FindItem(System.Windows.Controls.ComboBox combo, string tag) =>
         combo.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == tag) ?? combo.Items[0];
 
-    void UpdatePresetHighlights()
+    System.Windows.Controls.Button[] PresetButtons => new[] { SnappyBtn, BalancedBtn, ButteryBtn };
+
+    static (double GlideMs, double Distance) PresetValues(System.Windows.Controls.Button btn)
     {
-        HighlightPreset(SnappyBtn, 140, 1.2);
-        HighlightPreset(BalancedBtn, 250, 1.5);
-        HighlightPreset(ButteryBtn, 420, 1.8);
+        var parts = ((string)btn.Tag).Split(',');
+        return (double.Parse(parts[0], CultureInfo.InvariantCulture), double.Parse(parts[1], CultureInfo.InvariantCulture));
     }
 
-    static void HighlightPreset(System.Windows.Controls.Button btn, double glideMs, double distance)
+    static bool Matches((double GlideMs, double Distance) preset) =>
+        Math.Abs(Engine.S.GlideMs - preset.GlideMs) < 0.5 && Math.Abs(Engine.S.Distance - preset.Distance) < 0.05;
+
+    // Lights up the matching preset, or Custom when the sliders don't match any of them.
+    void UpdatePresetHighlights()
     {
-        bool active = Math.Abs(Engine.S.GlideMs - glideMs) < 0.5
-                   && Math.Abs(Engine.S.Distance - distance) < 0.05;
+        bool anyPreset = false;
+        foreach (var btn in PresetButtons)
+        {
+            bool active = Matches(PresetValues(btn));
+            anyPreset |= active;
+            Highlight(btn, active);
+        }
+        Highlight(CustomBtn, !anyPreset);
+        CustomBtn.IsEnabled = !anyPreset || Engine.S.CustomGlideMs != null;
+        CustomBtn.ToolTip = Engine.S.CustomGlideMs is { } ms && Engine.S.CustomDistance is { } dist
+            ? $"Your own settings: {ms:0} ms, {dist:0.0}x"
+            : "Move a slider to make your own setting";
+    }
+
+    static void Highlight(System.Windows.Controls.Button btn, bool active)
+    {
         btn.SetResourceReference(BackgroundProperty, active ? "Accent" : "ControlFill");
         btn.SetResourceReference(BorderBrushProperty, active ? "AccentStroke" : "ControlStroke");
         btn.SetResourceReference(ForegroundProperty, active ? "OnAccent" : "TextPrimary");
+    }
+
+    // Remembers slider values that aren't a preset, so Custom can bring them back later.
+    void RememberCustom()
+    {
+        if (PresetButtons.Any(b => Matches(PresetValues(b))))
+            return;
+        Engine.S.CustomGlideMs = Engine.S.GlideMs;
+        Engine.S.CustomDistance = Engine.S.Distance;
+    }
+
+    void Custom_Click(object sender, RoutedEventArgs e)
+    {
+        if (Engine.S.CustomGlideMs is not { } ms || Engine.S.CustomDistance is not { } dist)
+            return;
+        Engine.S.GlideMs = ms;
+        Engine.S.Distance = dist;
+        Engine.S.Save();
+        SyncFromEngine();
+        StartCurveDot();
+        onSettingsChanged();
     }
 
     void EnabledToggle_Changed(object sender, RoutedEventArgs e)
@@ -389,6 +430,7 @@ public partial class SettingsWindow : Window
         Engine.S.GlideMs = Math.Round(GlideSlider.Value);
         Engine.S.Distance = Math.Round(DistanceSlider.Value) / 10.0;
         Engine.S.MaxAcceleration = Math.Round(AccelSlider.Value) / 10.0;
+        RememberCustom();
         UpdateFeelText();
         UpdatePresetHighlights();
         if (sender == GlideSlider)
