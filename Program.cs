@@ -484,9 +484,10 @@ class TrayContext : ApplicationContext
     string? activeAppForMenu;
     SettingsWindow? settingsWindow;
     SynchronizationContext? uiContext;
+    RegisteredWaitHandle? quitWait;
     IntPtr hook;
 
-    public TrayContext(bool showSettings = false)
+    public TrayContext(bool showSettings = false, EventWaitHandle? quit = null, bool tookOver = false)
     {
         Engine.Apply(Settings.Load());
         new Thread(Engine.Run) { IsBackground = true, Priority = ThreadPriority.AboveNormal }.Start();
@@ -607,6 +608,21 @@ class TrayContext : ApplicationContext
         hotkey.Register(Engine.S.HotkeyModifiers, Engine.S.HotkeyKey);
         UpdateHotkeyLabel();
 
+        // A newer copy starting up sets this signal; close cleanly so it can take over.
+        if (quit != null)
+        {
+            quitWait = ThreadPool.RegisterWaitForSingleObject(quit, (_, _) =>
+            {
+                if (uiContext != null)
+                    uiContext.Post(_ => ExitThread(), null);
+                else
+                    Environment.Exit(0);
+            }, null, Timeout.Infinite, executeOnlyOnce: true);
+        }
+
+        if (tookOver)
+            icon.ShowBalloonTip(3000, "ScrollSmooth", "Replaced the copy that was already running.", ToolTipIcon.None);
+
         if (showSettings)
             OpenSettings();
     }
@@ -724,6 +740,7 @@ class TrayContext : ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        quitWait?.Unregister(null);
         hotkey.Dispose();
         if (hook != IntPtr.Zero)
             Native.UnhookWindowsHookEx(hook);
@@ -740,15 +757,31 @@ static class Program
     [STAThread]
     static void Main(string[] args)
     {
-#if PREVIEW
-        const string instanceName = "ScrollSmooth.SingleInstance.Preview"; // lets a dev build run beside the installed one
-#else
-        const string instanceName = "ScrollSmooth.SingleInstance";
-#endif
-        using var mutex = new Mutex(true, instanceName, out bool first);
-        if (!first)
-            return;
         ApplicationConfiguration.Initialize();
-        Application.Run(new TrayContext(showSettings: args.Contains("--settings", StringComparer.OrdinalIgnoreCase)));
+
+        // The copy you start always wins: an already-running copy (any version, any file name) is
+        // asked to close, or closed, and this one takes its place.
+        using var quit = new EventWaitHandle(false, EventResetMode.ManualReset, Takeover.QuitEventName);
+        using var mutex = new Mutex(false, Takeover.InstanceName);
+        bool owned = false, tookOver = false;
+        if (Takeover.OtherCopyRunning(mutex, ref owned))
+        {
+            tookOver = true;
+            if (!Takeover.Run(mutex, quit, ref owned))
+            {
+                MessageBox.Show(
+                    "ScrollSmooth is already running and couldn't be closed automatically.\n\n" +
+                    "Exit it from its tray icon, then start this one again.",
+                    "ScrollSmooth", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                if (owned)
+                    mutex.ReleaseMutex();
+                return;
+            }
+        }
+        quit.Reset(); // the signal was for the old copy, not for us
+
+        Application.Run(new TrayContext(
+            showSettings: args.Contains("--settings", StringComparer.OrdinalIgnoreCase), quit, tookOver));
+        mutex.ReleaseMutex();
     }
 }
