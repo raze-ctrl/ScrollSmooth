@@ -31,23 +31,14 @@ static class FramePacer
     static bool timerTried;
     static double fallbackPeriod = 1 / 60.0, fallbackLast = -1;
 
-    public static double Now => clock.Elapsed.TotalSeconds;
-
-    // When the last vertical blank happened (for diagnostics) and whether it came from the
-    // monitor itself rather than the DwmFlush fallback.
-    public static double LastVblankTime { get; private set; }
-    public static bool UsingMonitorVblank { get; private set; }
+    static double Now => clock.Elapsed.TotalSeconds;
 
     // Blocks until mid-way through the next frame of the monitor under the cursor and returns how
     // much time the motion should advance by: whole frames of that monitor, so steps are even.
     public static double WaitForFrame()
     {
         GetCursorPos(out var pt);
-        return WaitForFrame(MonitorFromPoint(pt, 2 /* MONITOR_DEFAULTTONEAREST */));
-    }
-
-    public static double WaitForFrame(IntPtr monitor)
-    {
+        IntPtr monitor = MonitorFromPoint(pt, 2 /* MONITOR_DEFAULTTONEAREST */);
         var output = GetOutput(monitor);
         if (output != null)
         {
@@ -55,8 +46,6 @@ static class FramePacer
             if (D3DKMTWaitForVerticalBlankEvent(ref wait) == 0)
             {
                 double vblank = Now;
-                LastVblankTime = vblank;
-                UsingMonitorVblank = true;
                 double frame = FrameTime(ref output.LastVblank, ref output.Period, vblank);
                 SleepUntil(vblank + output.Period * SendPhase);
                 return frame;
@@ -72,8 +61,6 @@ static class FramePacer
             Thread.Sleep(1); // DwmFlush returned early; don't spin
             now = Now;
         }
-        LastVblankTime = now;
-        UsingMonitorVblank = false;
         double dt = FrameTime(ref fallbackLast, ref fallbackPeriod, now);
         SleepUntil(now + fallbackPeriod * SendPhase);
         return dt;
@@ -168,9 +155,6 @@ static class FramePacer
     // ---------- Win32 ----------
 
     [StructLayout(LayoutKind.Sequential)]
-    struct POINT { public int X, Y; }
-
-    [StructLayout(LayoutKind.Sequential)]
     struct RECT { public int Left, Top, Right, Bottom; }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -194,8 +178,8 @@ static class FramePacer
     [StructLayout(LayoutKind.Sequential)]
     struct D3DKMT_CLOSEADAPTER { public uint hAdapter; }
 
-    [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT pt);
-    [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out Native.POINT pt);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Native.POINT pt, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetMonitorInfoW")]
     static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFOEX info);
 

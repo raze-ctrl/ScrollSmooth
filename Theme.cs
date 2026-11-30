@@ -1,7 +1,6 @@
 ﻿using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -95,9 +94,6 @@ public static class Theme
 // ---------- Windows 11 style tray menu ----------
 sealed class FluentMenuRenderer : ToolStripProfessionalRenderer
 {
-    [DllImport("dwmapi.dll")]
-    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
-
     static Color Back => Theme.IsDark ? Color.FromArgb(44, 44, 44) : Color.FromArgb(249, 249, 249);
     static Color Hover => Theme.IsDark ? Color.FromArgb(61, 61, 61) : Color.FromArgb(234, 234, 234);
     static Color Text => Theme.IsDark ? Color.White : Color.FromArgb(26, 26, 26);
@@ -122,7 +118,7 @@ sealed class FluentMenuRenderer : ToolStripProfessionalRenderer
         menu.HandleCreated += (_, _) =>
         {
             int round = 2; // DWMWCP_ROUND
-            DwmSetWindowAttribute(menu.Handle, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, ref round, sizeof(int));
+            Native.DwmSetWindowAttribute(menu.Handle, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, ref round, sizeof(int));
         };
         menu.Opening += (_, _) => Refresh(menu);
     }
@@ -144,16 +140,24 @@ sealed class FluentMenuRenderer : ToolStripProfessionalRenderer
         }
     }
 
-    public static Bitmap Glyph(string glyph, Color color)
+    // Glyph images are drawn once per glyph, color and size and reused (the menu repaints often).
+    static readonly Dictionary<(string Glyph, int Color, int Size), Bitmap> glyphs = new();
+
+    static Bitmap Glyph(string glyph, Color color)
     {
         int size = (int)Math.Round(16 * DpiScale());
+        var key = (glyph, color.ToArgb(), size);
+        if (glyphs.TryGetValue(key, out var cached))
+            return cached;
+
         var bmp = new Bitmap(size, size);
         using var g = Graphics.FromImage(bmp);
         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         using var font = new Font(GlyphFont, size * 0.75f, GraphicsUnit.Pixel);
         using var brush = new SolidBrush(color);
-        var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        using var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         g.DrawString(glyph, font, brush, new RectangleF(0, 0, size, size), fmt);
+        glyphs[key] = bmp;
         return bmp;
     }
 
@@ -161,18 +165,6 @@ sealed class FluentMenuRenderer : ToolStripProfessionalRenderer
     {
         using var g = Graphics.FromHwnd(IntPtr.Zero);
         return g.DpiX / 96f;
-    }
-
-    static GraphicsPath RoundRect(Rectangle r, int radius)
-    {
-        int d = radius * 2;
-        var p = new GraphicsPath();
-        p.AddArc(r.X, r.Y, d, d, 180, 90);
-        p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-        p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-        p.CloseFigure();
-        return p;
     }
 
     protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) => e.Graphics.Clear(Back);
@@ -186,7 +178,7 @@ sealed class FluentMenuRenderer : ToolStripProfessionalRenderer
         if (!e.Item.Selected || !e.Item.Enabled)
             return;
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using var path = RoundRect(new Rectangle(4, 1, e.Item.Width - 8, e.Item.Height - 2), 4);
+        using var path = IconArt.RoundedRect(new RectangleF(4, 1, e.Item.Width - 8, e.Item.Height - 2), 4);
         using var brush = new SolidBrush(Hover);
         e.Graphics.FillPath(brush, path);
     }
@@ -207,7 +199,7 @@ sealed class FluentMenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
     {
-        using var check = Glyph("", Theme.Accent); // CheckMark
+        var check = Glyph("", Theme.Accent); // CheckMark
         var r = e.ImageRectangle;
         e.Graphics.DrawImage(check, r.X + (r.Width - check.Width) / 2, r.Y + (r.Height - check.Height) / 2);
     }

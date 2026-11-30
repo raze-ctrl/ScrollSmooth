@@ -1,8 +1,6 @@
 ﻿using System.ComponentModel;
 using System.Diagnostics;
-using System.Globalization;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -20,9 +18,6 @@ namespace ScrollSmooth;
 
 public partial class SettingsWindow : Window
 {
-    [DllImport("dwmapi.dll")]
-    static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
-
     readonly Action onSettingsChanged;
     readonly Func<uint, uint, bool> applyHotkey;
     readonly Action suspendHotkey;
@@ -145,7 +140,7 @@ public partial class SettingsWindow : Window
 
         // Windows 11 Mica backdrop behind the whole window (title row included).
         int mica = 2;
-        hasMica = DwmSetWindowAttribute(hwnd, 38 /* DWMWA_SYSTEMBACKDROP_TYPE */, ref mica, sizeof(int)) == 0;
+        hasMica = Native.DwmSetWindowAttribute(hwnd, 38 /* DWMWA_SYSTEMBACKDROP_TYPE */, ref mica, sizeof(int)) == 0;
         if (hasMica)
         {
             if (HwndSource.FromHwnd(hwnd)?.CompositionTarget is { } target)
@@ -184,13 +179,22 @@ public partial class SettingsWindow : Window
         foreach (var obj in LogicalDescendants(this))
         {
             if (obj is ToggleButton { Tag: string tag } toggle && obj is not System.Windows.Controls.CheckBox
-                && obj is not System.Windows.Controls.RadioButton && (tag == "custom" || tag.Contains(',')))
+                && obj is not System.Windows.Controls.RadioButton && (tag == "custom" || Presets.Find(tag) != null))
                 presetToggles.Add(toggle);
             else if (obj is System.Windows.Controls.RadioButton { GroupName: "HomeTheme" or "PageTheme" } tile)
                 themeTiles.Add(tile);
         }
-        foreach (var canvas in SparkCanvases())
-            canvas.SizeChanged += (_, _) => DrawSparklines();
+
+        // Each preset tile on Scroll feel: a mini curve, and its values written underneath.
+        foreach (var tile in PresetGrid.Children.OfType<ToggleButton>())
+        {
+            if (tile.Content is not StackPanel content)
+                continue;
+            if (content.Children.OfType<Canvas>().FirstOrDefault() is { } canvas)
+                canvas.SizeChanged += (_, _) => DrawSparklines();
+            if (Presets.Find((string)tile.Tag) is { } preset && content.Children.OfType<TextBlock>().LastOrDefault() is { } values)
+                values.Text = $"{preset.GlideMs:0} ms · {preset.Distance:0.0}x";
+        }
     }
 
     static IEnumerable<DependencyObject> LogicalDescendants(DependencyObject root)
@@ -213,7 +217,6 @@ public partial class SettingsWindow : Window
         ["TextTertiary"] = ("#87FFFFFF", "#72000000"),
         ["ErrorText"] = ("#FF99A4", "#C42B1C"),
         ["CardBg"] = ("#0DFFFFFF", "#B3FFFFFF"),
-        ["CardBgHover"] = ("#12FFFFFF", "#E6FFFFFF"),
         ["CardBgSecondary"] = ("#08FFFFFF", "#80F6F6F6"),
         ["CardStroke"] = ("#1A000000", "#0F000000"),
         ["DividerBrush"] = ("#33000000", "#0F000000"),
@@ -281,14 +284,14 @@ public partial class SettingsWindow : Window
     void ApplyCaptionTheme()
     {
         int dark = Theme.IsDark ? 1 : 0;
-        DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, ref dark, sizeof(int));
+        Native.DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, ref dark, sizeof(int));
 
         // With "Show accent color on title bars" on, Windows paints its accent over the title row.
         // Keep the title row the same as the rest of the window, and the border a neutral theme gray.
         int noCaptionColor = unchecked((int)0xFFFFFFFE); // DWMWA_COLOR_NONE
-        DwmSetWindowAttribute(hwnd, 35 /* DWMWA_CAPTION_COLOR */, ref noCaptionColor, sizeof(int));
+        Native.DwmSetWindowAttribute(hwnd, 35 /* DWMWA_CAPTION_COLOR */, ref noCaptionColor, sizeof(int));
         int border = Theme.IsDark ? 0x003A3A3A : 0x00D6D6D6; // COLORREF (0x00BBGGRR)
-        DwmSetWindowAttribute(hwnd, 34 /* DWMWA_BORDER_COLOR */, ref border, sizeof(int));
+        Native.DwmSetWindowAttribute(hwnd, 34 /* DWMWA_BORDER_COLOR */, ref border, sizeof(int));
 
         if (hasMica)
             Background = System.Windows.Media.Brushes.Transparent;
@@ -607,16 +610,17 @@ public partial class SettingsWindow : Window
 
     void SearchResults_Click(object sender, MouseButtonEventArgs e)
     {
-        if (ItemFrom(e.OriginalSource) is { Tag: SearchEntry hit })
+        if (Ancestor(e.OriginalSource, d => d is ListBoxItem) is ListBoxItem { Tag: SearchEntry hit })
             GoToSetting(hit);
     }
 
-    static ListBoxItem? ItemFrom(object source)
+    // The nearest element at or above `source` in the visual tree that matches.
+    static DependencyObject? Ancestor(object source, Func<DependencyObject, bool> match)
     {
         for (var d = source as DependencyObject; d != null; d = VisualTreeHelper.GetParent(d))
         {
-            if (d is ListBoxItem item)
-                return item;
+            if (match(d))
+                return d;
         }
         return null;
     }
@@ -687,32 +691,23 @@ public partial class SettingsWindow : Window
     // tiny smoothed events scroll far too fast. Scroll by the actual delta so this area shows the real feel.
     void TestScroll_Wheel(object sender, MouseWheelEventArgs e)
     {
-        e.Handled = true;
-        double next = TestScroll.VerticalOffset - e.Delta * 0.8;
-        TestScroll.ScrollToVerticalOffset(Math.Clamp(next, 0, TestScroll.ScrollableHeight));
+        ScrollBy(TestScroll, e);
         StartCurveDot();
     }
 
     // Same delta-based scrolling for the pages themselves.
     void PageScroll_Wheel(object sender, MouseWheelEventArgs e)
     {
-        if (IsInside(e.OriginalSource, TestScroll))
+        if (Ancestor(e.OriginalSource, d => d == TestScroll) != null)
             return; // scrolls itself
-        if (PageScroll.ScrollableHeight <= 0)
-            return;
-        e.Handled = true;
-        double next = PageScroll.VerticalOffset - e.Delta * 0.8;
-        PageScroll.ScrollToVerticalOffset(Math.Clamp(next, 0, PageScroll.ScrollableHeight));
+        if (PageScroll.ScrollableHeight > 0)
+            ScrollBy(PageScroll, e);
     }
 
-    static bool IsInside(object source, DependencyObject container)
+    static void ScrollBy(ScrollViewer viewer, MouseWheelEventArgs e)
     {
-        for (var d = source as DependencyObject; d != null; d = VisualTreeHelper.GetParent(d))
-        {
-            if (d == container)
-                return true;
-        }
-        return false;
+        e.Handled = true;
+        viewer.ScrollToVerticalOffset(Math.Clamp(viewer.VerticalOffset - e.Delta * 0.8, 0, viewer.ScrollableHeight));
     }
 
     // The live test sits beside the settings on wide windows and below them on narrow ones.
@@ -739,10 +734,9 @@ public partial class SettingsWindow : Window
     void UpdateStatus()
     {
         bool on = Engine.S.Enabled;
-        NavStatusDot.SetResourceReference(Shape.FillProperty, on ? "Accent" : "TextTertiary");
-        HeroStatusDot.SetResourceReference(Shape.FillProperty, on ? "Accent" : "TextTertiary");
-        NavStatusText.Text = on ? "Active" : "Paused";
-        HeroStatusText.Text = on ? "Active" : "Paused";
+        foreach (var dot in new[] { NavStatusDot, HeroStatusDot })
+            dot.SetResourceReference(Shape.FillProperty, on ? "Accent" : "TextTertiary");
+        NavStatusText.Text = HeroStatusText.Text = on ? "Active" : "Paused";
         ToggleLabel.Text = on ? "On" : "Off";
     }
 
@@ -785,34 +779,19 @@ public partial class SettingsWindow : Window
     static object FindItem(System.Windows.Controls.ComboBox combo, string tag) =>
         combo.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == tag) ?? combo.Items[0];
 
-    static (double GlideMs, double Distance) PresetValues(string tag)
-    {
-        var parts = tag.Split(',');
-        return (double.Parse(parts[0], CultureInfo.InvariantCulture), double.Parse(parts[1], CultureInfo.InvariantCulture));
-    }
-
-    static bool IsPresetTag(string tag) => tag.Contains(',');
-
-    static bool Matches((double GlideMs, double Distance) preset) =>
-        Math.Abs(Engine.S.GlideMs - preset.GlideMs) < 0.5 && Math.Abs(Engine.S.Distance - preset.Distance) < 0.05;
-
-    static bool AnyPresetMatches() =>
-        new[] { "140,1.2", "250,1.5", "420,1.8" }.Any(t => Matches(PresetValues(t)));
-
     // Lights up the matching preset, or Custom when the sliders don't match any of them.
     void UpdatePresetHighlights()
     {
-        bool anyPreset = AnyPresetMatches();
+        bool anyPreset = Presets.AnyCurrent();
         bool hasCustom = Engine.S.CustomGlideMs is not null && Engine.S.CustomDistance is not null;
         string customTip = hasCustom
             ? $"Your own settings: {Engine.S.CustomGlideMs:0} ms, {Engine.S.CustomDistance:0.0}x"
             : "Move a slider to make your own setting";
         foreach (var toggle in presetToggles)
         {
-            string tag = (string)toggle.Tag;
-            if (IsPresetTag(tag))
+            if (Presets.Find((string)toggle.Tag) is { } preset)
             {
-                toggle.IsChecked = Matches(PresetValues(tag));
+                toggle.IsChecked = Presets.IsCurrent(preset.GlideMs, preset.Distance);
             }
             else
             {
@@ -827,7 +806,7 @@ public partial class SettingsWindow : Window
     // Remembers slider values that aren't a preset, so Custom can bring them back later.
     static void RememberCustom()
     {
-        if (AnyPresetMatches())
+        if (Presets.AnyCurrent())
             return;
         Engine.S.CustomGlideMs = Engine.S.GlideMs;
         Engine.S.CustomDistance = Engine.S.Distance;
@@ -860,9 +839,9 @@ public partial class SettingsWindow : Window
 
     void Preset_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement { Tag: string tag } || !IsPresetTag(tag))
+        if (sender is not FrameworkElement { Tag: string tag } || Presets.Find(tag) is not { } preset)
             return;
-        (Engine.S.GlideMs, Engine.S.Distance) = PresetValues(tag);
+        (Engine.S.GlideMs, Engine.S.Distance) = (preset.GlideMs, preset.Distance);
         Engine.S.Save();
         SyncFromEngine();
         StartCurveDot();
@@ -1017,11 +996,6 @@ public partial class SettingsWindow : Window
         PlaceDot();
     }
 
-    IEnumerable<Canvas> SparkCanvases() =>
-        PresetGrid.Children.OfType<ToggleButton>()
-            .Select(t => (t.Content as StackPanel)?.Children.OfType<Canvas>().FirstOrDefault())
-            .OfType<Canvas>();
-
     // A tiny glide curve on each preset tile, drawn with that preset's glide time.
     void DrawSparklines()
     {
@@ -1031,8 +1005,7 @@ public partial class SettingsWindow : Window
         {
             if ((tile.Content as StackPanel)?.Children.OfType<Canvas>().FirstOrDefault() is not { ActualWidth: > 0 } canvas)
                 continue;
-            string tag = (string)tile.Tag;
-            double glide = IsPresetTag(tag) ? PresetValues(tag).GlideMs : Engine.S.CustomGlideMs ?? Engine.S.GlideMs;
+            double glide = Presets.Find((string)tile.Tag)?.GlideMs ?? Engine.S.CustomGlideMs ?? Engine.S.GlideMs;
 
             canvas.Children.Clear();
             double w = canvas.ActualWidth, h = canvas.ActualHeight;
@@ -1325,7 +1298,7 @@ public partial class SettingsWindow : Window
     // The app's own icon, taken from its exe while it's running (remembered after that).
     ImageSource? AppIcon(string app, out bool running)
     {
-        string name = app.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? app[..^4] : app;
+        string name = Engine.NormalizeApp(app);
         running = false;
         ImageSource? found = null;
         try
@@ -1456,7 +1429,7 @@ public partial class SettingsWindow : Window
 
     void RunningList_Click(object sender, MouseButtonEventArgs e)
     {
-        if (ItemFrom(e.OriginalSource) is not { Tag: string name })
+        if (Ancestor(e.OriginalSource, d => d is ListBoxItem) is not ListBoxItem { Tag: string name })
             return;
         RunningPopup.IsOpen = false;
         Engine.SetExcluded(name, true);
@@ -1501,24 +1474,29 @@ public partial class SettingsWindow : Window
         TrayContext.SetStartup(on);
     }
 
-    void OpenSettingsFile_Click(object sender, RoutedEventArgs e)
-    {
-        if (!System.IO.File.Exists(Settings.FilePath))
-            Engine.S.Save();
-        Process.Start(new ProcessStartInfo(Settings.FilePath) { UseShellExecute = true });
-    }
+    void OpenSettingsFile_Click(object sender, RoutedEventArgs e) => Settings.OpenInEditor();
 
     void OpenMouseSettings_Click(object sender, RoutedEventArgs e) =>
         Process.Start(new ProcessStartInfo("ms-settings:mousetouchpad") { UseShellExecute = true });
 
+    // Closing really closes: the tray app keeps running and builds a fresh window next time,
+    // so nothing here stays in memory in between.
     protected override void OnClosing(CancelEventArgs e)
     {
-        // Hide instead of closing so the tray app keeps running in the background.
-        e.Cancel = true;
         if (capturing)
             CancelCapture();
-        SearchPopup.IsOpen = false;
-        RunningPopup.IsOpen = false;
-        Hide();
+        if (saveTimer.IsEnabled) // a slider was just moved
+        {
+            saveTimer.Stop();
+            Engine.S.Save();
+        }
+        base.OnClosing(e);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        Theme.Changed -= ApplyTheme; // the only outside reference to this window
+        CompositionTarget.Rendering -= OnRenderDot;
+        base.OnClosed(e);
     }
 }

@@ -9,6 +9,66 @@
     <AssemblyName>ScrollSmooth</AssemblyName>
     <RootNamespace>ScrollSmooth</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
   </PropertyGroup>
+
+  <!-- Less memory: a tray app doesn't need a background GC thread or profile-guided re-JIT. -->
+  <PropertyGroup>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <EventSourceSupport>false</EventSourceSupport>
+  </PropertyGroup>
+
+  <!-- Smaller exe: English only, and the parts of .NET the app never uses are left out when publishing. -->
+  <PropertyGroup>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>full</TrimMode>
+    <!-- WPF and Windows Forms aren't marked as safe to trim, so they're kept whole (see below). -->
+    <_SuppressWpfTrimError>true</_SuppressWpfTrimError>
+    <_SuppressWinFormsTrimError>true</_SuppressWinFormsTrimError>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <!-- Trimming turns these off by default, but WPF needs them (accessibility, text input, resources). -->
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <CustomResourceTypesSupport>true</CustomResourceTypesSupport>
+    <XmlResolverIsNetworkingEnabledByDefault>false</XmlResolverIsNetworkingEnabledByDefault>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Kept whole: XAML creates these types by name, so the trimmer can't see they're used.
+         WPF also loads its theme and helper assemblies by name at runtime. -->
+    <TrimmerRootAssembly Include="$(AssemblyName)" />
+    <TrimmerRootAssembly Include="PresentationFramework" />
+    <TrimmerRootAssembly Include="PresentationCore" />
+    <TrimmerRootAssembly Include="WindowsBase" />
+    <TrimmerRootAssembly Include="System.Xaml" />
+    <TrimmerRootAssembly Include="PresentationFramework.Aero2" />
+    <TrimmerRootAssembly Include="PresentationFramework.Classic" />
+    <TrimmerRootAssembly Include="PresentationFramework-SystemCore" />
+    <TrimmerRootAssembly Include="PresentationFramework-SystemData" />
+    <TrimmerRootAssembly Include="PresentationFramework-SystemDrawing" />
+    <TrimmerRootAssembly Include="PresentationFramework-SystemXml" />
+    <TrimmerRootAssembly Include="PresentationFramework-SystemXmlLinq" />
+    <TrimmerRootAssembly Include="DirectWriteForwarder" />
+    <TrimmerRootAssembly Include="System.Windows.Controls.Ribbon" />
+    <TrimmerRootAssembly Include="PresentationUI" />
+    <!-- Accessibility (screen readers, voice access, touch keyboard): Windows calls these interfaces
+         from outside, so every method has to stay even though the app never calls them itself. -->
+    <TrimmerRootAssembly Include="UIAutomationProvider" />
+    <TrimmerRootAssembly Include="UIAutomationTypes" />
+    <TrimmerRootAssembly Include="UIAutomationClient" />
+    <TrimmerRootAssembly Include="Accessibility" />
+    <TrimmerRootAssembly Include="System.Windows.Forms" />
+    <TrimmerRootAssembly Include="System.Windows.Forms.Primitives" />
+    <TrimmerRootAssembly Include="WindowsFormsIntegration" />
+  </ItemGroup>
+
+  <!-- The alternate garbage collector and the HTTP/3 library: never loaded by this app. -->
+  <Target Name="DropUnusedNativeFiles" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'%(Filename)%(Extension)' == 'clrgc.dll' Or '%(Filename)%(Extension)' == 'msquic.dll'" />
+    </ItemGroup>
+  </Target>
 </Project>

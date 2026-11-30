@@ -1,14 +1,39 @@
 ﻿using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows.Forms;
 using System.Windows.Forms.Integration;
 using Microsoft.Win32;
 
 namespace ScrollSmooth;
+
+// Settings are read and written with generated code: no reflection, so it keeps working in the
+// trimmed release build (where reflection-based JSON is switched off) and starts up faster.
+[JsonSourceGenerationOptions(WriteIndented = true)]
+[JsonSerializable(typeof(Settings))]
+partial class SettingsJson : JsonSerializerContext { }
+
+// ---------- Presets (tray menu and Settings) ----------
+public static class Presets
+{
+    public static readonly (string Name, double GlideMs, double Distance)[] All =
+    {
+        ("Snappy", 140, 1.2),
+        ("Balanced", 250, 1.5),
+        ("Buttery", 420, 1.8),
+    };
+
+    public static (string Name, double GlideMs, double Distance)? Find(string name) =>
+        All.FirstOrDefault(p => p.Name == name) is { Name: not null } p ? p : null;
+
+    public static bool IsCurrent(double glideMs, double distance) =>
+        Math.Abs(Engine.S.GlideMs - glideMs) < 0.5 && Math.Abs(Engine.S.Distance - distance) < 0.05;
+
+    public static bool AnyCurrent() => All.Any(p => IsCurrent(p.GlideMs, p.Distance));
+}
 
 // ---------- Settings (%AppData%\ScrollSmooth\settings.json) ----------
 public class Settings
@@ -36,15 +61,13 @@ public class Settings
     static readonly string Dir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), FolderName);
     public static readonly string FilePath = Path.Combine(Dir, "settings.json");
-    static readonly JsonSerializerOptions Opt = new() { WriteIndented = true };
 
     public static Settings Load()
     {
-        MigrateFromOldName();
         if (File.Exists(FilePath))
         {
             try
-            { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new(); }
+            { return JsonSerializer.Deserialize(File.ReadAllText(FilePath), SettingsJson.Default.Settings) ?? new(); }
             catch { return new(); } // bad JSON: use defaults but don't overwrite the user's file
         }
         var s = new Settings();
@@ -52,28 +75,19 @@ public class Settings
         return s;
     }
 
-    // The app used to be called SmoothScroll: carry its settings over on first run under the new name.
-    static void MigrateFromOldName()
-    {
-#if !PREVIEW
-        string oldFile = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SmoothScroll", "settings.json");
-        if (File.Exists(FilePath) || !File.Exists(oldFile))
-            return;
-        try
-        {
-            Directory.CreateDirectory(Dir);
-            File.Copy(oldFile, FilePath);
-        }
-        catch { }
-#endif
-    }
-
     public void Save()
     {
         try
-        { Directory.CreateDirectory(Dir); File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Opt)); }
+        { Directory.CreateDirectory(Dir); File.WriteAllText(FilePath, JsonSerializer.Serialize(this, SettingsJson.Default.Settings)); }
         catch { }
+    }
+
+    // Opens settings.json in the user's editor (from the tray menu or the About page).
+    public static void OpenInEditor()
+    {
+        if (!File.Exists(FilePath))
+            Engine.S.Save();
+        Process.Start(new ProcessStartInfo(FilePath) { UseShellExecute = true });
     }
 }
 
@@ -83,8 +97,6 @@ static class Native
     public delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
 
     [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
-    [StructLayout(LayoutKind.Sequential)]
-    public struct MSLLHOOK { public POINT pt; public uint mouseData, flags, time; public IntPtr extra; }
     [StructLayout(LayoutKind.Sequential)]
     public struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr extra; }
     [StructLayout(LayoutKind.Sequential)]
@@ -102,8 +114,20 @@ static class Native
     [DllImport("user32.dll", SetLastError = true)] public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr handle);
-    [DllImport("kernel32.dll")] public static extern IntPtr GetModuleHandle(string? name);
+    [DllImport("kernel32.dll")] public static extern IntPtr GetModuleHandle(IntPtr name);
+    [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] public static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
     [DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint ms);
+    [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    // Gives back memory that's no longer in use: a full compacting GC, then lets Windows take back
+    // pages the app isn't touching (they return on their own if they're needed again).
+    public static void ReleaseMemory()
+    {
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        SetProcessWorkingSetSize(GetCurrentProcess(), -1, -1);
+    }
 }
 
 // ---------- Hotkey naming ----------
@@ -458,14 +482,14 @@ static class Engine
         }
     }
 
+    // Reused for every step (only the engine thread sends), so scrolling allocates nothing.
+    static readonly Native.INPUT[] wheelInput = { new() { type = 0 /* INPUT_MOUSE */, mi = { dwFlags = 0x0800 /* MOUSEEVENTF_WHEEL */ } } };
+    static readonly int inputSize = Marshal.SizeOf<Native.INPUT>();
+
     static void SendWheel(int units)
     {
-        var input = new Native.INPUT
-        {
-            type = 0, // INPUT_MOUSE
-            mi = new Native.MOUSEINPUT { mouseData = unchecked((uint)units), dwFlags = 0x0800 } // MOUSEEVENTF_WHEEL
-        };
-        Native.SendInput(1, new[] { input }, Marshal.SizeOf<Native.INPUT>());
+        wheelInput[0].mi.mouseData = unchecked((uint)units);
+        Native.SendInput(1, wheelInput, inputSize);
     }
 }
 
@@ -498,8 +522,7 @@ class TrayContext : ApplicationContext
         new Thread(Engine.Run) { IsBackground = true, Priority = ThreadPriority.AboveNormal }.Start();
 
         proc = HookCallback;
-        hook = Native.SetWindowsHookEx(14 /* WH_MOUSE_LL */, proc,
-            Native.GetModuleHandle(Process.GetCurrentProcess().MainModule?.ModuleName), 0);
+        hook = Native.SetWindowsHookEx(14 /* WH_MOUSE_LL */, proc, Native.GetModuleHandle(IntPtr.Zero), 0);
 
         activeIcon = CreateTrayIcon(active: true);
         pausedIcon = CreateTrayIcon(active: false);
@@ -537,8 +560,7 @@ class TrayContext : ApplicationContext
             Engine.S.Enabled = enabledItem.Checked;
             Engine.S.Save();
             UpdateTrayStatus();
-            if (settingsWindow is { IsVisible: true })
-                settingsWindow.SyncFromEngine();
+            settingsWindow?.SyncFromEngine();
         };
         menu.Items.Add(enabledItem);
 
@@ -549,8 +571,7 @@ class TrayContext : ApplicationContext
                 return;
             bool currentlyExcluded = Engine.IsAppExcluded(activeAppForMenu);
             Engine.SetExcluded(activeAppForMenu, !currentlyExcluded);
-            if (settingsWindow is { IsVisible: true })
-                settingsWindow.SyncFromEngine();
+            settingsWindow?.SyncFromEngine();
         };
         menu.Items.Add(excludeActiveItem);
 
@@ -572,12 +593,10 @@ class TrayContext : ApplicationContext
         };
 
         var feel = new ToolStripMenuItem("Feel") { Tag = "" }; // Lightning bolt
-        feel.DropDownItems.Add(Preset("Snappy", 140, 1.2));
-        feel.DropDownItems.Add(Preset("Balanced", 250, 1.5));
-        feel.DropDownItems.Add(Preset("Buttery", 420, 1.8));
+        foreach (var (name, ms, dist) in Presets.All)
+            feel.DropDownItems.Add(Preset(name, ms, dist));
         menu.Items.Add(feel);
 
-        MigrateStartupEntry();
         var startup = new ToolStripMenuItem("Start with Windows") { Checked = IsStartupOn(), CheckOnClick = true };
         startup.CheckedChanged += (_, _) => SetStartup(startup.Checked);
         menu.Opening += (_, _) => // may have changed in the settings window
@@ -589,12 +608,7 @@ class TrayContext : ApplicationContext
         menu.Items.Add(startup);
 
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(new ToolStripMenuItem("Edit settings.json", null, (_, _) =>
-        {
-            if (!File.Exists(Settings.FilePath))
-                Engine.S.Save();
-            Process.Start(new ProcessStartInfo(Settings.FilePath) { UseShellExecute = true });
-        })
+        menu.Items.Add(new ToolStripMenuItem("Edit settings.json", null, (_, _) => Settings.OpenInEditor())
         { Tag = "" }); // Edit
         menu.Items.Add(new ToolStripMenuItem("Reload settings", null, (_, _) =>
         {
@@ -603,8 +617,7 @@ class TrayContext : ApplicationContext
             ApplyHotkey(Engine.S.HotkeyModifiers, Engine.S.HotkeyKey);
             UpdateTrayStatus();
             Theme.Refresh();
-            if (settingsWindow is { IsVisible: true })
-                settingsWindow.SyncFromEngine();
+            settingsWindow?.SyncFromEngine();
         })
         { Tag = "" }); // Refresh
         menu.Items.Add(new ToolStripSeparator());
@@ -636,6 +649,20 @@ class TrayContext : ApplicationContext
 
         if (showSettings)
             OpenSettings();
+        else
+            ReleaseMemoryLater(); // startup work (loading, JIT) leaves memory behind that isn't needed again
+    }
+
+    // Runs once things have settled, so the memory freed is really unused.
+    static void ReleaseMemoryLater(int delayMs = 2000)
+    {
+        var timer = new System.Windows.Forms.Timer { Interval = delayMs };
+        timer.Tick += (_, _) =>
+        {
+            timer.Dispose();
+            Native.ReleaseMemory();
+        };
+        timer.Start();
     }
 
     // Registers a new toggle shortcut; on success it's saved and shown in the menu.
@@ -671,6 +698,8 @@ class TrayContext : ApplicationContext
         return cloned;
     }
 
+    // The window is created when it's opened and thrown away when it's closed, so its memory
+    // isn't held while the app sits in the tray.
     void OpenSettings()
     {
         if (settingsWindow == null)
@@ -681,6 +710,11 @@ class TrayContext : ApplicationContext
                 UpdateTrayStatus();
             }, ApplyHotkey, hotkey.Unregister);
             ElementHost.EnableModelessKeyboardInterop(settingsWindow);
+            settingsWindow.Closed += (_, _) =>
+            {
+                settingsWindow = null;
+                ReleaseMemoryLater(1000);
+            };
         }
 
         settingsWindow.SyncFromEngine();
@@ -696,40 +730,28 @@ class TrayContext : ApplicationContext
             Engine.S.GlideMs = ms;
             Engine.S.Distance = dist;
             Engine.S.Save();
-            if (settingsWindow is { IsVisible: true })
-                settingsWindow.SyncFromEngine();
+            settingsWindow?.SyncFromEngine();
         };
         return item;
     }
 
+    // MSLLHOOKSTRUCT: POINT pt (0), DWORD mouseData (8), DWORD flags (12). Read in place, no copy.
     IntPtr HookCallback(int code, IntPtr wParam, IntPtr lParam)
     {
         if (code >= 0 && wParam == (IntPtr)0x020A /* WM_MOUSEWHEEL */ && Engine.S.Enabled)
         {
-            var h = Marshal.PtrToStructure<Native.MSLLHOOK>(lParam);
-            bool injected = (h.flags & 1) != 0; // our own SendInput events (and other software's) pass through
+            bool injected = (Marshal.ReadInt32(lParam, 12) & 1) != 0; // our own SendInput events (and other software's) pass through
             bool modifier = (Native.GetKeyState(0x11) & 0x8000) != 0   // Ctrl = zoom
                          || (Native.GetKeyState(0x10) & 0x8000) != 0   // Shift = horizontal scroll
                          || (Native.GetKeyState(0x12) & 0x8000) != 0;  // Alt
-            if (!injected && !modifier && !Engine.IsExcluded(h.pt))
+            var pt = new Native.POINT { X = Marshal.ReadInt32(lParam, 0), Y = Marshal.ReadInt32(lParam, 4) };
+            if (!injected && !modifier && !Engine.IsExcluded(pt))
             {
-                Engine.Push((short)(h.mouseData >> 16));
+                Engine.Push((short)(Marshal.ReadInt32(lParam, 8) >> 16));
                 return (IntPtr)1; // swallow the original tick
             }
         }
         return Native.CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
-    }
-
-    // Replaces a "Start with Windows" entry left by the old SmoothScroll name with one for this exe.
-    static void MigrateStartupEntry()
-    {
-#if !PREVIEW
-        using var k = Registry.CurrentUser.OpenSubKey(RunKey, true);
-        if (k?.GetValue("SmoothScroll") == null)
-            return;
-        k.DeleteValue("SmoothScroll", false);
-        SetStartup(true);
-#endif
     }
 
     internal static bool IsStartupOn()

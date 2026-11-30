@@ -11,7 +11,7 @@ Normal mouse wheels jump a few lines at a time. ScrollSmooth turns each notch in
    You don't need the "Source code" files. Those are only for building the app yourself.
 3. Put `ScrollSmooth.exe` somewhere it can stay, for example `C:\Tools\ScrollSmooth`, and double-click it.
 
-That's it. There's no installer, and you don't need to install .NET or anything else. Everything is inside the one file (about 70 MB).
+That's it. There's no installer, and you don't need to install .NET or anything else. Everything is inside the one file (about 38 MB).
 
 **Requirements:** Windows 11, 64-bit. It's built for Windows 11 and should also run on 64-bit Windows 10, but it hasn't been tested there.
 

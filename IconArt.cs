@@ -81,7 +81,7 @@ namespace ScrollSmooth
             return Color.FromArgb(255, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
         }
 
-        static GraphicsPath RoundedRect(RectangleF r, float radius)
+        public static GraphicsPath RoundedRect(RectangleF r, float radius)
         {
             float d = radius * 2;
             var p = new GraphicsPath();

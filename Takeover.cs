@@ -4,42 +4,40 @@ using System.Runtime.InteropServices;
 namespace ScrollSmooth;
 
 // Makes the copy you just started replace any copy that's already running, whatever its exe is
-// called (a renamed download like "ScrollSmooth (1).exe", or the old SmoothScroll name).
+// called (a renamed download like "ScrollSmooth (1).exe").
 //
-//  1. Copies from this version on listen for a "quit" signal and close cleanly when it's set.
-//  2. Older copies don't listen, so if one is still running after a moment it is found by the
-//     name built into its exe (which renaming the file doesn't change) and closed, and its tray
-//     icon is removed so no dead icon is left behind.
+//  1. Running copies listen for a "quit" signal and close cleanly when it's set.
+//  2. If one is still running after a moment (stuck), it is found by the name built into its exe
+//     (which renaming the file doesn't change) and closed, and its tray icon is removed so no dead
+//     icon is left behind.
 static class Takeover
 {
 #if PREVIEW
     // Dev builds use their own names so testing never touches the installed app.
     public const string InstanceName = "ScrollSmooth.SingleInstance.Preview";
     public const string QuitEventName = "ScrollSmooth.Quit.Preview";
-    static readonly string[] OldInstanceNames = { "SmoothScroll.SingleInstance.Preview" };
 #else
     public const string InstanceName = "ScrollSmooth.SingleInstance";
     public const string QuitEventName = "ScrollSmooth.Quit";
-    static readonly string[] OldInstanceNames = { "SmoothScroll.SingleInstance" };
 #endif
 
-    // Names built into the exe's version info by every build of this app, old and new.
-    static readonly string[] BuiltInNames = { "ScrollSmooth.dll", "SmoothScroll.dll" };
+    // Name built into the exe's version info by every build of this app.
+    const string BuiltInName = "ScrollSmooth.dll";
 
     public static bool OtherCopyRunning(Mutex mine, ref bool owned)
     {
         owned = owned || TryAcquire(mine, 0);
-        return !owned || OldNameRunning();
+        return !owned;
     }
 
-    // Returns true once this process owns the instance and no old-named copy is left running.
+    // Returns true once this process owns the instance.
     public static bool Run(Mutex mine, EventWaitHandle quit, ref bool owned)
     {
-        quit.Set(); // copies from this version close themselves cleanly
+        quit.Set(); // running copies close themselves cleanly
         if (WaitUntilAlone(mine, ref owned, 2500))
             return true;
 
-        // Older copies that don't know the quit signal: close them directly.
+        // A copy that didn't respond: close it directly.
         foreach (var process in FindOtherCopies())
         {
             using (process)
@@ -63,7 +61,7 @@ static class Takeover
         do
         {
             owned = owned || TryAcquire(mine, 50);
-            if (owned && !OldNameRunning())
+            if (owned)
                 return true;
             Thread.Sleep(50);
         }
@@ -76,19 +74,6 @@ static class Takeover
         try
         { return m.WaitOne(timeoutMs); }
         catch (AbandonedMutexException) { return true; } // previous owner was closed abruptly
-    }
-
-    static bool OldNameRunning()
-    {
-        foreach (var name in OldInstanceNames)
-        {
-            if (Mutex.TryOpenExisting(name, out var m))
-            {
-                m.Dispose();
-                return true;
-            }
-        }
-        return false;
     }
 
     static IEnumerable<Process> FindOtherCopies()
@@ -108,8 +93,8 @@ static class Takeover
                         throw new InvalidOperationException();
 #endif
                     var info = FileVersionInfo.GetVersionInfo(path);
-                    match = BuiltInNames.Any(n => string.Equals(info.InternalName, n, StringComparison.OrdinalIgnoreCase)
-                                               || string.Equals(info.OriginalFilename, n, StringComparison.OrdinalIgnoreCase));
+                    match = string.Equals(info.InternalName, BuiltInName, StringComparison.OrdinalIgnoreCase)
+                         || string.Equals(info.OriginalFilename, BuiltInName, StringComparison.OrdinalIgnoreCase);
                 }
             }
             catch { } // protected system processes etc.
@@ -130,7 +115,7 @@ static class Takeover
         var list = new List<IntPtr>();
         EnumWindows((hwnd, _) =>
         {
-            GetWindowThreadProcessId(hwnd, out uint owner);
+            Native.GetWindowThreadProcessId(hwnd, out uint owner);
             if (owner == pid)
                 list.Add(hwnd);
             return true;
@@ -163,7 +148,6 @@ static class Takeover
     delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
 
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, EntryPoint = "Shell_NotifyIconW")]
     static extern bool Shell_NotifyIcon(uint message, ref NOTIFYICONDATA data);
 }
